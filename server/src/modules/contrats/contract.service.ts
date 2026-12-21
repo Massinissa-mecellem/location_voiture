@@ -238,7 +238,13 @@ export const contractService = {
       await validateClient(input.clientId, connection);
       const { tariff } = await validateVehicleAndTariff(input.vehicleId, input.tariffId, connection);
       const linkedReservation = await validateReservationLink(input.reservationId, input, connection);
-      if (linkedReservation) input = { ...input, caution: Number(linkedReservation.caution) };
+      if (linkedReservation) {
+        input = {
+          ...input,
+          dailyRate: Number(linkedReservation.dailyRate ?? input.dailyRate),
+          caution: Number(linkedReservation.caution),
+        };
+      }
       await assertNoOverlap(
         input.vehicleId,
         input.startDate,
@@ -327,7 +333,11 @@ export const contractService = {
       await validateClient(input.clientId, connection);
       const linkedReservation = await validateReservationLink(input.reservationId, input, connection, id);
       if (linkedReservation) {
-        input = { ...input, caution: Number(linkedReservation.caution) };
+        input = {
+          ...input,
+          dailyRate: Number(linkedReservation.dailyRate ?? input.dailyRate),
+          caution: Number(linkedReservation.caution),
+        };
       } else if (
         existing.reservationId === null
         && Number(input.caution) !== Number(existing.tariffSnapshot.caution ?? 0)

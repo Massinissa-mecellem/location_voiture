@@ -191,11 +191,18 @@ function ReservationEditor({
     },
     onError: reportError,
   });
+  const submitReservation = form.handleSubmit(
+    (values) => save.mutate(values),
+    (errors) => {
+      const firstError = Object.values(errors).find((error) => error?.message);
+      if (firstError?.message) toast.error(String(firstError.message));
+    },
+  );
 
   return (
     <>
     <Modal title={reservation ? "Modifier la réservation" : "Nouvelle réservation"} onClose={onClose}>
-      <form className="form-grid" onSubmit={form.handleSubmit((values) => save.mutate(values))}>
+      <form className="form-grid" onSubmit={submitReservation}>
         <div className="form-field client-picker-field">
           <label htmlFor="reservation-client-search">Client</label>
           <input type="hidden" {...form.register("clientId")} />
@@ -349,7 +356,7 @@ function ReservationEditor({
         </div>
         <div className="form-actions form-span">
           <Button type="button" variant="secondary" onClick={onClose}>Annuler</Button>
-          <Button type="submit" busy={save.isPending} disabled={!clients.data?.data.length || !vehicles.data?.length}>
+          <Button type="submit" busy={save.isPending}>
             {reservation ? "Enregistrer" : "Créer la réservation"}
           </Button>
         </div>

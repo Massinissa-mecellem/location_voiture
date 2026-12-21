@@ -29,6 +29,7 @@ export interface ReservationRecord {
   clientIdentityNumber: string | null;
   clientLicenseNumber: string | null;
   clientLicenseExpiry: string | null;
+  contractId: number | null;
   vehicleBrand: string | null;
   vehicleModel: string | null;
   registration: string | null;
@@ -59,6 +60,7 @@ export const reservationFields = `
   r.statut AS status,
   r.acompte::text AS deposit,
   r.caution::text AS caution,
+  linked_contract.id_contrat AS "contractId",
   r.notes,
   concat_ws(' ', c.prenom_client, c.nom_client) AS "clientName",
   c.telephone AS "clientPhone",

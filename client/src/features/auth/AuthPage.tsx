@@ -5,6 +5,8 @@ import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { authApi } from "../../shared/api";
 import { Button, FormField, getErrorMessage, LoadingState, reportError } from "../../shared/components";
+import logo160 from "../../assets/logo-fmcar-160.png";
+import logo320 from "../../assets/logo-fmcar-320.png";
 import { toast } from "sonner";
 
 const loginSchema = z.object({
@@ -44,7 +46,9 @@ export function AuthPage({ onAuthenticated }: { onAuthenticated: () => void }) {
   return (
     <main className="auth-page">
       <section className="auth-card" aria-labelledby="auth-title">
-        <div className="auth-brand">FM<span>_</span>CARE</div>
+        <div className="auth-brand">
+          <img src={logo160} srcSet={`${logo160} 160w, ${logo320} 320w`} sizes="128px" alt="FMCAR" />
+        </div>
         <div className="auth-icon"><KeyRound size={20} /></div>
         <h1 id="auth-title">{setupRequired ? "Créer le compte administrateur" : "Connexion"}</h1>
         <p>{setupRequired

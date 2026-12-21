@@ -234,7 +234,13 @@ function ContractEditor({
     queryKey: [...queryKeys.reservations, "contract-options", reservationSearch],
     queryFn: () => reservationsApi.list({ q: reservationSearch || undefined, page: 1, limit: 100 }),
   });
-  const selectedReservation = reservations.data?.data.find((item) => item.id === Number(reservationId));
+  const selectedReservationQuery = useQuery({
+    queryKey: [...queryKeys.reservations, "contract-selected", reservationId],
+    queryFn: () => reservationsApi.get(Number(reservationId)),
+    enabled: Number(reservationId) > 0,
+  });
+  const selectedReservation = selectedReservationQuery.data
+    ?? reservations.data?.data.find((item) => item.id === Number(reservationId));
   const advanceAmount = selectedReservation
     ? Number(selectedReservation.caution)
     : Number(caution) || 0;
@@ -279,6 +285,7 @@ function ContractEditor({
       : contractsApi.create(values),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.contracts });
+      await queryClient.invalidateQueries({ queryKey: queryKeys.reservations });
       toast.success(contract ? "Contrat modifié." : "Contrat créé.");
       onClose();
     },
@@ -305,27 +312,21 @@ function ContractEditor({
 
   useEffect(() => {
     if (!selectedTariff || !tariffId) return;
-    const key = `${vehicleId}:${tariffId}`;
+    const key = `${vehicleId}:${tariffId}:${reservationId ?? ""}:${selectedReservation?.dailyRate ?? ""}:${selectedReservation?.caution ?? ""}`;
     if (loadedTariffKey.current === key) return;
     loadedTariffKey.current = key;
     const isExistingContractTariff = contract
       && Number(vehicleId) === contract.vehicleId
       && Number(tariffId) === contract.tariffId;
-    if (isExistingContractTariff) return;
-    form.setValue("dailyRate", Number(selectedTariff.dailyRate ?? 0));
+    if (isExistingContractTariff && !selectedReservation) return;
+    form.setValue("dailyRate", Number(selectedReservation?.dailyRate ?? selectedTariff.dailyRate ?? 0));
     form.setValue("includedDays", selectedTariff.includedDays);
-    form.setValue("caution", Number(selectedTariff.caution ?? 0));
+    form.setValue("caution", Number(selectedReservation?.caution ?? selectedTariff.caution ?? 0));
     form.setValue("extraKmRate", Number(selectedTariff.extraKmRate ?? 0));
     form.setValue("stampAmount", Number(selectedTariff.stampAmount ?? 0));
     form.setValue("vatRate", Number(selectedTariff.vatRate ?? 0));
     form.setValue("paymentMethod", selectedTariff.paymentMethod ?? "");
-  }, [contract, form, selectedTariff, tariffId, vehicleId]);
-
-  useEffect(() => {
-    if (selectedReservation) {
-      form.setValue("caution", Number(selectedReservation.caution), { shouldValidate: true });
-    }
-  }, [form, selectedReservation?.id, selectedReservation?.caution]);
+  }, [contract, form, reservationId, selectedReservation, selectedTariff, tariffId, vehicleId]);
 
   function clearReservationLink() {
     if (form.getValues("reservationId") !== null) {
@@ -338,9 +339,13 @@ function ContractEditor({
       form.setValue("reservationId", null, { shouldDirty: true });
       return;
     }
-    const reservation = reservations.data?.data.find((item) => item.id === Number(id));
+    const reservation = reservations.data?.data.find((item) => item.id === Number(id))
+      ?? (selectedReservation?.id === Number(id) ? selectedReservation : undefined);
     if (!reservation) return;
     form.setValue("reservationId", reservation.id, { shouldDirty: true });
+    if (reservation.dailyRate !== null) {
+      form.setValue("dailyRate", Number(reservation.dailyRate), { shouldDirty: true, shouldValidate: true });
+    }
     form.setValue("caution", Number(reservation.caution), { shouldDirty: true, shouldValidate: true });
     form.setValue("clientId", reservation.clientId, { shouldDirty: true, shouldValidate: true });
     form.setValue("vehicleId", reservation.vehicleId, { shouldDirty: true, shouldValidate: true });
@@ -362,9 +367,17 @@ function ContractEditor({
     onClose();
   }
 
-  const reservationOptions = reservations.data?.data.filter(
-    (item) => ["en_attente", "confirmee", "en_cours"].includes(item.status),
+  const listedReservationOptions = reservations.data?.data.filter((item) =>
+    item.id === contract?.reservationId
+    || (
+      ["en_attente", "confirmee", "en_cours"].includes(item.status)
+      && (item.contractId === null || item.contractId === contract?.id)
+    ),
   ) ?? [];
+  const reservationOptions = selectedReservation
+    && !listedReservationOptions.some((item) => item.id === selectedReservation.id)
+    ? [selectedReservation, ...listedReservationOptions]
+    : listedReservationOptions;
   const clientOptions = clients.data?.data ?? [];
   const selectedClientIsListed = clientOptions.some((client) => client.id === Number(clientId));
   const displayedClient = selectedClient.data;
@@ -372,7 +385,20 @@ function ContractEditor({
   return (
     <>
       <Modal title={contract ? "Modifier le contrat" : "Nouveau contrat"} onClose={requestClose}>
-        <form className="form-grid contract-form" onSubmit={form.handleSubmit((values) => save.mutate(values))}>
+        <form className="form-grid contract-form" onSubmit={form.handleSubmit((values) => {
+          const linkedReservation = selectedReservation?.id === Number(values.reservationId)
+            ? selectedReservation
+            : undefined;
+          save.mutate(linkedReservation ? {
+            ...values,
+            clientId: linkedReservation.clientId,
+            vehicleId: linkedReservation.vehicleId,
+            startDate: linkedReservation.startDate,
+            endDate: linkedReservation.endDate,
+            dailyRate: Number(linkedReservation.dailyRate ?? values.dailyRate),
+            caution: Number(linkedReservation.caution),
+          } : values);
+        })}>
           <div className="contract-meta form-span">
             <div><span>Date de création</span><strong>{formatDateFr(contract?.createdAt ?? today())}</strong></div>
             <div><span>Numéro de contrat</span><strong>{contract?.contractNumber ?? "Attribué à l’enregistrement"}</strong></div>
@@ -390,7 +416,7 @@ function ContractEditor({
               </Button>
             </div>
             <FormField label="Client" error={form.formState.errors.clientId?.message}>
-              <select id="contract-client-select" {...form.register("clientId", { onChange: clearReservationLink })}>
+              <select id="contract-client-select" disabled={Boolean(reservationId)} {...form.register("clientId", { onChange: clearReservationLink })}>
                 <option value={0}>Choisir un client</option>
                 {!selectedClientIsListed && displayedClient && (
                   <option value={displayedClient.id}>{displayedClient.firstName} {displayedClient.lastName}</option>
@@ -424,9 +450,12 @@ function ContractEditor({
             <div className="contract-client-tools">
               <SearchField value={reservationSearch} onChange={setReservationSearch} placeholder="Rechercher une réservation" />
               {reservations.isError && <span className="field-error">{getErrorMessage(reservations.error)}</span>}
+              {!reservations.isPending && !reservations.isError && reservationOptions.length === 0 && (
+                <span className="field-hint">Aucune réservation active sans contrat à lier.</span>
+              )}
             </div>
             <FormField label="Véhicule disponible sur la période" error={form.formState.errors.vehicleId?.message}>
-              <select {...form.register("vehicleId", {
+              <select disabled={Boolean(reservationId)} {...form.register("vehicleId", {
                 onChange: (event) => {
                   clearReservationLink();
                   const vehicle = availableVehicles.data?.find((item) => item.id === Number(event.target.value));
@@ -463,10 +492,10 @@ function ContractEditor({
           <section className="contract-form-section form-span">
             <h3>Période</h3>
             <FormField label="Date de départ" error={form.formState.errors.startDate?.message}>
-              <input type="date" {...form.register("startDate", { onChange: clearReservationLink })} />
+              <input type="date" disabled={Boolean(reservationId)} {...form.register("startDate", { onChange: clearReservationLink })} />
             </FormField>
             <FormField label="Date de retour" error={form.formState.errors.endDate?.message}>
-              <input type="date" min={startDate || undefined} {...form.register("endDate", { onChange: clearReservationLink })} />
+              <input type="date" min={startDate || undefined} disabled={Boolean(reservationId)} {...form.register("endDate", { onChange: clearReservationLink })} />
             </FormField>
             <div className="contract-days-summary"><span>Durée calculée</span><strong>{days} jour{days > 1 ? "s" : ""}</strong></div>
           </section>
@@ -498,7 +527,7 @@ function ContractEditor({
                 <input type="hidden" {...form.register("tariffId", { valueAsNumber: true })} />
                 <div className="contract-tariff-grid">
                   <FormField label="Prix journalier (DA)" error={form.formState.errors.dailyRate?.message}>
-                    <input type="number" min="0" step="0.01" {...form.register("dailyRate", { valueAsNumber: true })} />
+                    <input type="number" min="0" step="0.01" readOnly={Boolean(reservationId)} {...form.register("dailyRate", { valueAsNumber: true })} />
                   </FormField>
                   <FormField label="Jours inclus (informatif)" error={form.formState.errors.includedDays?.message}>
                     <input type="number" min="0" step="1" {...form.register("includedDays", { valueAsNumber: true })} />
@@ -583,7 +612,7 @@ function ContractEditor({
             <Button
               type="submit"
               busy={save.isPending}
-              disabled={!form.formState.isValid || !selectedTariff || clients.isError}
+              disabled={!form.formState.isValid || !selectedTariff || clients.isError || (Boolean(reservationId) && selectedReservationQuery.isPending)}
             >
               Enregistrer
             </Button>
@@ -718,6 +747,7 @@ export function ContractsPage() {
     mutationFn: contractsApi.removeDraft,
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.contracts });
+      await queryClient.invalidateQueries({ queryKey: queryKeys.reservations });
       toast.success("Brouillon supprimé.");
     },
     onError: reportError,

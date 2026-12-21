@@ -324,11 +324,12 @@ export const contractRepository = {
       startDate: string;
       endDate: string;
       status: string;
+      dailyRate: string | null;
       caution: string;
     }>(
       `SELECT reserv_id AS id, client_id AS "clientId", vehicule_id AS "vehicleId",
               date_debut::text AS "startDate", date_fin::text AS "endDate",
-              statut AS status, caution::text AS caution
+              statut AS status, tarif_par_jour::text AS "dailyRate", caution::text AS caution
        FROM public.reservations WHERE reserv_id = $1 FOR UPDATE`,
       [id],
     );

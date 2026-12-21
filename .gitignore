@@ -10,3 +10,6 @@ server/uploads/*
 !server/uploads/.gitkeep
 *.log
 .DS_Store
+.agent\skills/*
+.claude/*
+.windsurf\skills/*

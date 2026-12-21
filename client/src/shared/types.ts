@@ -76,6 +76,7 @@ export interface Reservation {
   status: ReservationStatus;
   deposit: string;
   caution: string;
+  contractId: number | null;
   notes: string | null;
   clientName: string;
   clientPhone: string | null;

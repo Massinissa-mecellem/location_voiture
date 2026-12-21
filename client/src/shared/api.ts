@@ -192,6 +192,7 @@ export const reservationsApi = {
     sort?: string;
     order?: string;
   } = {}) => (await api.get<DateRangeListResponse<Reservation>>("/reservations", { params })).data,
+  get: async (id: number) => (await api.get<{ data: Reservation }>(`/reservations/${id}`)).data.data,
   create: async (input: ReservationInput) =>
     (await api.post<{ data: Reservation }>("/reservations", input)).data.data,
   update: async (id: number, input: Partial<ReservationInput>) =>
