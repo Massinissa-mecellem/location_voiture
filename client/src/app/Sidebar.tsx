@@ -1,4 +1,4 @@
-import { CalendarRange, CarFront, ClipboardList, FileText, List, LoaderCircle, LogOut, Users, Wallet } from "lucide-react";
+import { Building2, CalendarRange, CarFront, ClipboardList, FileText, List, LoaderCircle, LogOut, Users, Wallet } from "lucide-react";
 import { useEffect, useRef, useState, type FocusEvent, type RefObject } from "react";
 import { NavLink } from "react-router-dom";
 import type { AuthUser } from "../shared/api";
@@ -151,6 +151,18 @@ export function Sidebar({
             <span className="sidebar-user-role">{roleLabels[user.role]}</span>
           </span>
         </div>
+        {user.role === "administrateur" && (
+          <NavLink
+            to="/parametres/agence"
+            className={({ isActive }) => `sidebar-settings ${isActive ? "sidebar-settings-active" : ""}`}
+            aria-label="Paramètres de l’agence"
+            title={isExpanded ? undefined : "Paramètres de l’agence"}
+            onClick={() => { if (isDrawer) onCloseMobile(); }}
+          >
+            <Building2 size={17} aria-hidden="true" />
+            {isExpanded && <span>Paramètres de l’agence</span>}
+          </NavLink>
+        )}
         <button
           type="button"
           className="sidebar-logout"

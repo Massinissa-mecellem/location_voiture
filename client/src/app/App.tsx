@@ -18,6 +18,7 @@ const ReservationsListPage = lazy(() => import("../features/reservations/Reserva
 const VehiclesPage = lazy(() => import("../features/vehicules/VehiclesPage").then((module) => ({ default: module.VehiclesPage })));
 const TresoreriePage = lazy(() => import("../features/tresorerie/TresoreriePage").then((module) => ({ default: module.TresoreriePage })));
 const ActivityPage = lazy(() => import("../features/journal/ActivityPage").then((module) => ({ default: module.ActivityPage })));
+const AgencySettingsPage = lazy(() => import("../features/agence/AgencySettingsPage").then((module) => ({ default: module.AgencySettingsPage })));
 const AuthPage = lazy(() => import("../features/auth/AuthPage").then((module) => ({ default: module.AuthPage })));
 
 const queryClient = new QueryClient({
@@ -38,7 +39,9 @@ function Workspace({
   const { isDrawer, mobileOpen, setMobileOpen } = useSidebarState();
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const location = useLocation();
-  const sectionName = sidebarNavigation.find(({ to }) => location.pathname === to)?.label ?? "Gestion";
+  const sectionName = location.pathname === "/parametres/agence"
+    ? "Paramètres de l’agence"
+    : sidebarNavigation.find(({ to }) => location.pathname === to)?.label ?? "Gestion";
   const closeMobile = useCallback(() => setMobileOpen(false), [setMobileOpen]);
   const toggleSidebar = () => setMobileOpen((open) => !open);
 
@@ -95,6 +98,7 @@ function Workspace({
             <Route path="/vehicules" element={<Suspense fallback={<LoadingState />}><VehiclesPage /></Suspense>} />
             <Route path="/clients" element={<Suspense fallback={<LoadingState />}><ClientsPage /></Suspense>} />
             <Route path="/journal" element={<Suspense fallback={<LoadingState />}><ActivityPage currentUser={user} /></Suspense>} />
+            {user.role === "administrateur" && <Route path="/parametres/agence" element={<Suspense fallback={<LoadingState />}><AgencySettingsPage /></Suspense>} />}
             <Route path="*" element={<Navigate to="/reservations" replace />} />
           </Routes>
         </main>

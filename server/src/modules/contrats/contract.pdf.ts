@@ -26,6 +26,12 @@ export interface ContractPdfExtras {
   vehicleColor: string | null;
   lateHourRate: number;
   location: string;
+  agencyIdentifiers?: {
+    registerNumber: string | null;
+    nin: string | null;
+    nis: string | null;
+    articleNumber: string | null;
+  };
 }
 
 const page = { width: 595.28, height: 841.89, margin: 42.52 };
@@ -144,7 +150,16 @@ export function createContractPdf(
     });
   document.font("Helvetica").fontSize(9).fillColor("#404040")
     .text(`N° ${contractNumber}`, { width: contentWidth, align: "center" });
-  document.moveDown(0.25);
+  const identifiers = extras?.agencyIdentifiers;
+  const identifierLine = [
+    `R.C.N° ${identifiers?.registerNumber?.trim() || "—"}`,
+    `N.I.N ${identifiers?.nin?.trim() || "—"}`,
+    `N.I.S ${identifiers?.nis?.trim() || "—"}`,
+    `N°ART ${identifiers?.articleNumber?.trim() || "—"}`,
+  ].join("     ");
+  document.font("Helvetica-Bold").fontSize(8).fillColor("#404040")
+    .text(identifierLine, { width: contentWidth, align: "center" });
+  document.moveDown(0.35);
   document.moveTo(page.margin, document.y).lineTo(page.width - page.margin, document.y)
     .lineWidth(0.8).strokeColor("#b8b8b8").stroke();
   document.moveDown(0.45);

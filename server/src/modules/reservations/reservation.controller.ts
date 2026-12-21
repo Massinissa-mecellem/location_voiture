@@ -9,6 +9,7 @@ import { reservationService } from "./reservation.service";
 import { createContractPdf } from "../contrats/contract.pdf";
 import { env } from "../../config/env";
 import { activityContext } from "../journal/activity.service";
+import { agenceService } from "../agence/agence.service";
 
 export const reservationController = {
   async list(req: Request, res: Response) {
@@ -37,16 +38,21 @@ export const reservationController = {
 
   async contract(req: Request<{ id: string }>, res: Response) {
     const reservation = await reservationService.get(parseId(req.params.id));
+    const agency = await agenceService.get();
     res.json({
       data: {
         contractNumber: `CON-${reservation.number}`,
         agency: {
-          name: env.AGENCY_NAME,
-          address: env.AGENCY_ADDRESS,
-          phone: env.AGENCY_PHONE,
-          email: env.AGENCY_EMAIL,
+          name: agency?.name || env.AGENCY_NAME,
+          address: agency?.address || env.AGENCY_ADDRESS,
+          phone: agency?.phone || env.AGENCY_PHONE,
+          email: agency?.email || env.AGENCY_EMAIL,
+          registerNumber: agency?.registerNumber ?? null,
+          nin: agency?.nin ?? null,
+          nis: agency?.nis ?? null,
+          articleNumber: agency?.articleNumber ?? null,
         },
-        location: env.AGENCY_LOCATION || env.AGENCY_ADDRESS,
+        location: agency?.location || agency?.address || env.AGENCY_LOCATION || env.AGENCY_ADDRESS,
         generalConditions: env.CONTRACT_TERMS,
         reservation,
       },
@@ -55,6 +61,7 @@ export const reservationController = {
 
   async contractPdf(req: Request<{ id: string }>, res: Response) {
     const reservation = await reservationService.get(parseId(req.params.id));
+    const agency = await agenceService.get();
     await reservationService.logContractPdf(reservation.id, activityContext(req));
     const contractNumber = `CON-${reservation.number}`;
     res.setHeader("Content-Type", "application/pdf");
@@ -84,7 +91,13 @@ export const reservationController = {
       vehicleYear: reservation.vehicleYear,
       vehicleColor: reservation.vehicleColor,
       lateHourRate: env.CONTRACT_LATE_HOUR_RATE,
-      location: env.AGENCY_LOCATION || env.AGENCY_ADDRESS,
+      location: agency?.location || agency?.address || env.AGENCY_LOCATION || env.AGENCY_ADDRESS,
+      agencyIdentifiers: {
+        registerNumber: agency?.registerNumber ?? null,
+        nin: agency?.nin ?? null,
+        nis: agency?.nis ?? null,
+        articleNumber: agency?.articleNumber ?? null,
+      },
     });
   },
 };
