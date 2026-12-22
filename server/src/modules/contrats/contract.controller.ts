@@ -12,6 +12,7 @@ import {
 } from "./contract.schemas";
 import { contractService } from "./contract.service";
 import { activityContext } from "../journal/activity.service";
+import { agenceService } from "../agence/agence.service";
 
 export const contractController = {
   async list(req: Request, res: Response) {
@@ -56,6 +57,7 @@ export const contractController = {
 
   async pdf(req: Request<{ id: string }>, res: Response) {
     const contract = await contractService.get(parseId(req.params.id));
+    const agency = await agenceService.get();
     await contractService.logPdfGenerated(contract.id, activityContext(req));
     const contractNumberPart = contract.contractNumber.replace(/^CON-/, "");
     const reservation: ReservationRecord = {
@@ -84,6 +86,7 @@ export const contractController = {
       clientIdentityNumber: contract.clientIdentityNumber,
       clientLicenseNumber: contract.clientLicenseNumber,
       clientLicenseExpiry: contract.clientLicenseExpiry,
+      contractId: contract.id,
       vehicleBrand: contract.vehicleBrand,
       vehicleModel: contract.vehicleModel,
       registration: contract.registration,
@@ -120,7 +123,13 @@ export const contractController = {
       vehicleYear: contract.vehicleYear,
       vehicleColor: contract.vehicleColor,
       lateHourRate: env.CONTRACT_LATE_HOUR_RATE,
-      location: env.AGENCY_LOCATION || env.AGENCY_ADDRESS,
+      location: agency?.location || agency?.address || env.AGENCY_LOCATION || env.AGENCY_ADDRESS,
+      agencyIdentifiers: {
+        registerNumber: agency?.registerNumber ?? null,
+        nin: agency?.nin ?? null,
+        nis: agency?.nis ?? null,
+        articleNumber: agency?.articleNumber ?? null,
+      },
     });
   },
 };

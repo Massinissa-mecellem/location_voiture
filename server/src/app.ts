@@ -14,6 +14,7 @@ import { vehicleRoutes } from "./modules/vehicules/vehicule.routes";
 import { authRoutes } from "./modules/auth/auth.routes";
 import { attachAuthUser, requireAuth } from "./modules/auth/auth.middleware";
 import { activityRoutes } from "./modules/journal/activity.routes";
+import { agenceRoutes } from "./modules/agence/agence.routes";
 
 export const app = express();
 
@@ -30,6 +31,7 @@ app.get("/api/health", async (_req, res) => {
   res.json({ status: "ok", database: "connected" });
 });
 app.use("/api/auth", authRoutes);
+app.use("/api/agence", attachAuthUser, requireAuth, agenceRoutes);
 app.use("/api/clients", attachAuthUser, requireAuth, clientRoutes);
 app.use("/api/contrats", attachAuthUser, requireAuth, contractRoutes);
 app.use("/api/vehicules", attachAuthUser, requireAuth, vehicleRoutes);

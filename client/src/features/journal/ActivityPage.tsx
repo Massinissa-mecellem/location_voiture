@@ -32,6 +32,7 @@ const moduleLabels: Record<string, string> = {
   familles_depense: "Familles de dépense",
   tiers: "Tiers",
   journal: "Journal d’activité",
+  agence: "Paramètres de l’agence",
 };
 const fieldLabels: Record<string, string> = {
   amount: "Montant",

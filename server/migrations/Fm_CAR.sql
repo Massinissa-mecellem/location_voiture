@@ -2,7 +2,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict DQJtVPyKrwWOmdDLF38Kkf7U3rxhIdBzWaSlHa2CnTuoaIegGztwQCfhjaPpqKy
+
 
 -- Dumped from database version 18.4
 -- Dumped by pg_dump version 18.4
@@ -1008,7 +1008,4 @@ ALTER TABLE ONLY public.versement
 
 --
 -- PostgreSQL database dump complete
---
-
-\unrestrict DQJtVPyKrwWOmdDLF38Kkf7U3rxhIdBzWaSlHa2CnTuoaIegGztwQCfhjaPpqKy
 

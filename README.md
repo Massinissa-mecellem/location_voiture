@@ -78,7 +78,9 @@ README.md                          # Installation, commandes et endpoints
 
 5. Après sauvegarde et application de la migration utilisateurs/journal, appliquez `2026-03-auth-sessions.sql` une seule fois. Cette migration ajoute le stockage des sessions nécessaires à leur révocation côté serveur ; elle n’est pas exécutée automatiquement.
 
-6. Configurez au besoin les informations de l’agence dans `.env`, puis installez et démarrez l’API. Lors de la première visite, l’application propose de créer le compte administrateur initial. Les routes de gestion nécessitent ensuite une session authentifiée. Un administrateur peut créer des comptes gestionnaire ou administrateur depuis le Journal d’activité.
+   Après avoir créé la table `public.agence` avec ses colonnes, appliquez aussi `2026-12-agence-singleton.sql` une seule fois. Cette contrainte réserve l’identifiant `1` à l’unique fiche agence.
+
+6. Installez et démarrez l’API. Lors de la première visite, l’application propose de créer le compte administrateur initial. Les routes de gestion nécessitent ensuite une session authentifiée. Un administrateur peut créer des comptes gestionnaire ou administrateur depuis le Journal d’activité et configurer les informations de l’agence depuis « Paramètres de l’agence » dans la barre latérale.
 
    ```powershell
    npm install --prefix server
@@ -130,6 +132,7 @@ Toutes les listes acceptent `page` et `limit` (maximum 100).
 - La migration `006_finance_payments.sql` ajoute les liens entre versements, contrats et réservations. Elle doit être appliquée après les migrations précédentes avant d’utiliser les nouvelles routes. Elle n’importe ni ne modifie les versements historiques.
 - `POST /api/auth/bootstrap` crée le premier compte administrateur seulement si aucun utilisateur n’existe. `POST /api/auth/login`, `POST /api/auth/logout` et `GET /api/auth/me` gèrent la session HttpOnly.
 - `POST /api/auth/users` permet à un administrateur connecté de créer un utilisateur avec un rôle.
+- `GET /api/agence` et `PUT /api/agence` permettent à un administrateur connecté de lire et modifier la fiche unique de l’agence.
 - `GET /api/journal` accepte les filtres `from`, `to`, `userId`, `module`, `action` et `q`, avec pagination côté serveur. `GET /api/journal/export.pdf` produit le bilan PDF des filtres appliqués, limité à 5 000 lignes.
 - Aucun endpoint de transfert entre comptes n’existait. Sans table de mouvements, les transferts ne sont pas représentables comme une opération liée ; il faudrait une table dédiée ou deux écritures atomiques avec une référence commune.
 

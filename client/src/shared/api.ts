@@ -53,6 +53,29 @@ export interface AuthUser {
   role: "administrateur" | "gestionnaire";
 }
 
+export interface AgencySettings {
+  id: number;
+  name: string;
+  address: string | null;
+  location: string | null;
+  phone: string | null;
+  email: string | null;
+  nif: string | null;
+  nis: string | null;
+  articleNumber: string | null;
+  registerNumber: string | null;
+  nin: string | null;
+  updatedAt: string;
+}
+
+export type AgencySettingsInput = Omit<AgencySettings, "id" | "updatedAt">;
+
+export const agencyApi = {
+  get: async () => (await api.get<{ data: AgencySettings | null }>("/agence")).data.data,
+  save: async (input: AgencySettingsInput) =>
+    (await api.put<{ data: AgencySettings }>("/agence", input)).data.data,
+};
+
 export const authKeys = { me: ["auth", "me"] as const };
 
 export const authApi = {
@@ -344,7 +367,10 @@ export const tresorerieApi = {
 
 export interface ContractPreviewData {
   contractNumber: string;
-  agency: { name: string; address: string; phone: string; email: string };
+  agency: {
+    name: string; address: string; phone: string; email: string;
+    registerNumber: string | null; nin: string | null; nis: string | null; articleNumber: string | null;
+  };
   location: string;
   generalConditions: string;
   reservation: Reservation;
