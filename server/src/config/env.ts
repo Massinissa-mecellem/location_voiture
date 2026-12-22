@@ -8,8 +8,8 @@ dotenv.config({ path: path.join(repositoryRoot, ".env") });
 const envSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   PORT: z.coerce.number().int().positive().default(4000),
-  DATABASE_URL: z.string().min(1, "DATABASE_URL doit contenir l’URL de connexion PostgreSQL."),
-  AUTH_SECRET: z.string().min(32, "AUTH_SECRET doit contenir au moins 32 caractères."),
+  DATABASE_URL: z.string().min(1, "postgresql://postgres:azerty@localhost:5432/Location_voiture"),
+  AUTH_SECRET: z.string().min(32, "0o-cwQYdptjtoqwfFM8952eATLty3TTj7mULxX1qHhI"),
   CLIENT_ORIGIN: z.string().url().default("http://localhost:5173"),
   UPLOAD_DIR: z.string().default("server/uploads"),
   AGENCY_NAME: z.string().default("FM_CARE"),
