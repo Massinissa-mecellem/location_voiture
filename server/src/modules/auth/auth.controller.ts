@@ -2,7 +2,8 @@ import type { Request, Response } from "express";
 import { env } from "../../config/env";
 import { authService } from "./auth.service";
 import { bootstrapSchema, credentialsSchema } from "./auth.schemas";
-import { userCreateSchema } from "./auth.schemas";
+import { changePasswordSchema, resetPasswordSchema, userCreateSchema, userUpdateSchema } from "./auth.schemas";
+import { parseId } from "../../utils/parse-id";
 import { activityContext } from "../journal/activity.service";
 import { getSessionToken } from "./auth.middleware";
 
@@ -38,6 +39,30 @@ export const authController = {
   async createUser(request: Request, response: Response) {
     const input = userCreateSchema.parse(request.body);
     response.status(201).json({ data: await authService.createUser(input, activityContext(request)) });
+  },
+
+  async listUsers(_request: Request, response: Response) {
+    response.json({ data: await authService.listUsers() });
+  },
+
+  async updateUser(request: Request<{ id: string }>, response: Response) {
+    const input = userUpdateSchema.parse(request.body);
+    response.json({ data: await authService.updateUser(parseId(request.params.id), input, activityContext(request)) });
+  },
+
+  async resetPassword(request: Request<{ id: string }>, response: Response) {
+    const input = resetPasswordSchema.parse(request.body);
+    await authService.resetPassword(parseId(request.params.id), input.password, activityContext(request));
+    response.status(204).end();
+  },
+
+  async changePassword(request: Request, response: Response) {
+    const input = changePasswordSchema.parse(request.body);
+    const user = request.authUser;
+    if (!user) return response.status(401).end();
+    const token = await authService.changePassword(Number(user.id), input, activityContext(request));
+    setSessionCookie(response, token);
+    response.status(204).end();
   },
 
   async me(request: Request, response: Response) {

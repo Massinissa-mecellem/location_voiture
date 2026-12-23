@@ -1,8 +1,11 @@
 import { Router } from "express";
 import { tresorerieController } from "./tresorerie.controller";
+import { requireRole } from "../auth/auth.middleware";
 
 export const tresorerieRoutes = Router();
 
+tresorerieRoutes.get("/comptes/actifs-paiement", tresorerieController.activePaymentAccounts);
+tresorerieRoutes.use(requireRole("administrateur"));
 tresorerieRoutes.get("/comptes", tresorerieController.accounts);
 tresorerieRoutes.post("/comptes", tresorerieController.createAccount);
 tresorerieRoutes.patch("/comptes/:id", tresorerieController.updateAccount);

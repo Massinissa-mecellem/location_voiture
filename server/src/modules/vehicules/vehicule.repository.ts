@@ -34,7 +34,7 @@ export const effectiveVehicleStatus = `CASE
     FROM public.reservations active_reservation
     WHERE active_reservation.vehicule_id = v.vehicule_id
       AND active_reservation.statut = 'en_cours'
-      AND active_reservation.date_debut <= timezone('Africa/Algiers', now())::date
+      AND active_reservation.date_heure_depart <= now()
   ) THEN 'loue'
   ELSE v.statut
 END`;
@@ -130,8 +130,8 @@ export const vehicleRepository = {
            FROM public.reservations r
            WHERE r.vehicule_id = v.vehicule_id
            AND r.statut IN ('en_attente', 'confirmee', 'en_cours')
-             AND r.date_debut < $2::date
-             AND r.date_fin > $1::date
+             AND r.date_heure_depart < ($2::timestamp AT TIME ZONE 'Africa/Algiers')
+             AND r.date_heure_retour > ($1::timestamp AT TIME ZONE 'Africa/Algiers')
              AND ($3::integer IS NULL OR r.reserv_id <> $3)
          )
        ORDER BY v.marque ASC NULLS LAST, v.model ASC NULLS LAST, v.vehicule_id ASC`,

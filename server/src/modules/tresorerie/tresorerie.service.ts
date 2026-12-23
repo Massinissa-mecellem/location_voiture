@@ -55,6 +55,10 @@ async function validateExpenseReferences(input: ExpenseInput | ExpenseUpdate, cl
 }
 
 export const tresorerieService = {
+  async activePaymentAccounts() {
+    return { data: await tresorerieRepository.activePaymentAccounts() };
+  },
+
   async accounts() {
     return { data: await tresorerieRepository.accounts() };
   },

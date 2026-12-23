@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { dateOnlySchema } from "../../utils/date-only";
+import { dateTimeLocalSchema } from "../../utils/date-time-local";
 import { paginationSchema } from "../../utils/pagination";
 
 export const contractStatuses = ["brouillon", "actif", "annule", "termine"] as const;
@@ -26,8 +27,8 @@ const contractFieldsSchema = z.object({
     z.number().int().positive().nullable().optional(),
   ),
   reservationId: z.coerce.number().int().positive().nullable().optional(),
-  startDate: dateOnlySchema,
-  endDate: dateOnlySchema,
+  startDateTime: dateTimeLocalSchema,
+  endDateTime: dateTimeLocalSchema,
   departureMileage: z.coerce.number().min(0).max(99999999.99),
   allowedMileage: z.coerce.number().min(0).max(99999999.99).default(0),
   returnMileage: z.coerce.number().min(0).max(99999999.99).nullable().optional(),
@@ -36,8 +37,8 @@ const contractFieldsSchema = z.object({
 });
 
 export const contractWriteSchema = contractFieldsSchema
-  .refine((value) => value.endDate > value.startDate, {
-    path: ["endDate"],
+  .refine((value) => value.endDateTime > value.startDateTime, {
+    path: ["endDateTime"],
     message: "La date de retour doit être postérieure à la date de départ.",
   })
   .refine(
@@ -51,9 +52,9 @@ export const contractWriteSchema = contractFieldsSchema
 export const contractUpdateSchema = contractFieldsSchema.partial()
   .refine((value) => Object.keys(value).length > 0, "Au moins un champ doit être renseigné.")
   .refine(
-    (value) => !value.startDate || !value.endDate || value.endDate > value.startDate,
+    (value) => !value.startDateTime || !value.endDateTime || value.endDateTime > value.startDateTime,
     {
-      path: ["endDate"],
+      path: ["endDateTime"],
       message: "La date de retour doit être postérieure à la date de départ.",
     },
   )
@@ -77,8 +78,8 @@ export const contractListQuerySchema = paginationSchema.extend({
 });
 
 export const contractAvailabilitySchema = z.object({
-  debut: dateOnlySchema,
-  fin: dateOnlySchema,
+  debut: dateTimeLocalSchema,
+  fin: dateTimeLocalSchema,
   reservationId: z.coerce.number().int().positive().optional(),
   contractId: z.coerce.number().int().positive().optional(),
 }).refine((value) => value.fin > value.debut, {

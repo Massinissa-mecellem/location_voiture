@@ -21,6 +21,10 @@ export const tresorerieController = {
     res.json(await tresorerieService.accounts());
   },
 
+  async activePaymentAccounts(_req: Request, res: Response) {
+    res.json(await tresorerieService.activePaymentAccounts());
+  },
+
   async createAccount(req: Request, res: Response) {
     res.status(201).json({ data: await tresorerieService.createAccount(accountWriteSchema.parse(req.body), activityContext(req)) });
   },

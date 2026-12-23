@@ -19,6 +19,7 @@ const VehiclesPage = lazy(() => import("../features/vehicules/VehiclesPage").the
 const TresoreriePage = lazy(() => import("../features/tresorerie/TresoreriePage").then((module) => ({ default: module.TresoreriePage })));
 const ActivityPage = lazy(() => import("../features/journal/ActivityPage").then((module) => ({ default: module.ActivityPage })));
 const AgencySettingsPage = lazy(() => import("../features/agence/AgencySettingsPage").then((module) => ({ default: module.AgencySettingsPage })));
+const UsersPage = lazy(() => import("../features/admin/UsersPage").then((module) => ({ default: module.UsersPage })));
 const AuthPage = lazy(() => import("../features/auth/AuthPage").then((module) => ({ default: module.AuthPage })));
 
 const queryClient = new QueryClient({
@@ -94,11 +95,12 @@ function Workspace({
             <Route path="/reservations" element={<Suspense fallback={<LoadingState />}><ReservationsPage /></Suspense>} />
             <Route path="/reservations/liste" element={<Suspense fallback={<LoadingState />}><ReservationsListPage /></Suspense>} />
             <Route path="/contrats" element={<Suspense fallback={<LoadingState />}><ContractsPage /></Suspense>} />
-            <Route path="/tresorerie" element={<Suspense fallback={<LoadingState />}><TresoreriePage /></Suspense>} />
+            {user.role === "administrateur" && <Route path="/tresorerie" element={<Suspense fallback={<LoadingState />}><TresoreriePage /></Suspense>} />}
             <Route path="/vehicules" element={<Suspense fallback={<LoadingState />}><VehiclesPage /></Suspense>} />
             <Route path="/clients" element={<Suspense fallback={<LoadingState />}><ClientsPage /></Suspense>} />
-            <Route path="/journal" element={<Suspense fallback={<LoadingState />}><ActivityPage currentUser={user} /></Suspense>} />
+            {user.role === "administrateur" && <Route path="/journal" element={<Suspense fallback={<LoadingState />}><ActivityPage currentUser={user} /></Suspense>} />}
             {user.role === "administrateur" && <Route path="/parametres/agence" element={<Suspense fallback={<LoadingState />}><AgencySettingsPage /></Suspense>} />}
+            {user.role === "administrateur" && <Route path="/administration/utilisateurs" element={<Suspense fallback={<LoadingState />}><UsersPage /></Suspense>} />}
             <Route path="*" element={<Navigate to="/reservations" replace />} />
           </Routes>
         </main>

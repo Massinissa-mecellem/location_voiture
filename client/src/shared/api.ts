@@ -53,6 +53,8 @@ export interface AuthUser {
   role: "administrateur" | "gestionnaire";
 }
 
+export interface ManagedUser extends AuthUser { email: string; active: boolean }
+
 export interface AgencySettings {
   id: number;
   name: string;
@@ -85,6 +87,11 @@ export const authApi = {
     (await api.post<{ data: AuthUser }>("/auth/login", input)).data.data,
   createUser: async (input: { name: string; email: string; password: string; role: AuthUser["role"] }) =>
     (await api.post<{ data: AuthUser }>("/auth/users", input)).data.data,
+  users: async () => (await api.get<{ data: ManagedUser[] }>("/auth/users")).data.data,
+  updateUser: async (id: number, input: Partial<Pick<ManagedUser, "name" | "email" | "role" | "active">>) =>
+    (await api.patch<{ data: ManagedUser }>(`/auth/users/${id}`, input)).data.data,
+  resetPassword: async (id: number, password: string) => api.post(`/auth/users/${id}/reset-password`, { password }),
+  changePassword: async (input: { currentPassword: string; newPassword: string }) => api.post("/auth/password", input),
   bootstrap: async (input: { name: string; email: string; password: string }) =>
     (await api.post<{ data: AuthUser }>("/auth/bootstrap", input)).data.data,
   logout: async () => api.post("/auth/logout", undefined, { timeout: 2_500 }),
@@ -194,8 +201,8 @@ export const vehiclesApi = {
 export interface ReservationInput {
   clientId: number;
   vehicleId: number;
-  startDate: string;
-  endDate: string;
+  startDateTime: string;
+  endDateTime: string;
   dailyRate?: number;
   deposit?: number;
   caution?: number;
@@ -245,8 +252,8 @@ export interface ContractInput {
   vatRate: number;
   paymentMethod: string | null;
   reservationId?: number | null;
-  startDate: string;
-  endDate: string;
+  startDateTime: string;
+  endDateTime: string;
   departureMileage: number;
   allowedMileage: number;
   returnMileage?: number | null;
@@ -323,6 +330,7 @@ export interface ExpenseTierInput {
 
 export const tresorerieApi = {
   accounts: async () => (await api.get<{ data: CashAccount[] }>("/tresorerie/comptes")).data.data,
+  activePaymentAccounts: async () => (await api.get<{ data: Array<Pick<CashAccount, "id" | "name" | "active">> }>("/tresorerie/comptes/actifs-paiement")).data.data,
   createAccount: async (input: CashAccountInput) =>
     (await api.post<{ data: CashAccount }>("/tresorerie/comptes", input)).data.data,
   updateAccount: async (id: number, input: Partial<CashAccountInput> & { active?: boolean }) =>

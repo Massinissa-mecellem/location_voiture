@@ -65,6 +65,8 @@ export interface Reservation {
   number: string;
   startDate: string;
   endDate: string;
+  startDateTime: string;
+  endDateTime: string;
   days: number;
   dailyRate: string | null;
   totalAmount: string;
@@ -114,6 +116,8 @@ export interface Contract {
   createdAt: string;
   startDate: string;
   endDate: string;
+  startDateTime: string;
+  endDateTime: string;
   days: number;
   dailyRate: string;
   totalAmount: string;

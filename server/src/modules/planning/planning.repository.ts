@@ -17,9 +17,9 @@ export const planningRepository = {
     const result = await pool.query<ReservationRecord>(
       `SELECT ${reservationFields}
        ${reservationJoins}
-       WHERE r.date_debut <= $2::date
-         AND r.date_fin > $1::date
-       ORDER BY r.date_debut ASC, r.reserv_id ASC`,
+       WHERE r.date_heure_depart < (($2::date + 1)::timestamp AT TIME ZONE 'Africa/Algiers')
+         AND r.date_heure_retour > ($1::timestamp AT TIME ZONE 'Africa/Algiers')
+       ORDER BY r.date_heure_depart ASC, r.reserv_id ASC`,
       [query.from, query.to],
     );
     return result.rows;

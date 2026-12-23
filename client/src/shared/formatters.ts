@@ -15,6 +15,16 @@ const dateTimeFormatter = new Intl.DateTimeFormat("fr-FR", {
   hourCycle: "h23",
 });
 
+const localScheduleFormatter = new Intl.DateTimeFormat("fr-FR", {
+  timeZone: "UTC",
+  day: "2-digit",
+  month: "2-digit",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+
 const amountFormatter = new Intl.NumberFormat("fr-FR", {
   minimumFractionDigits: 2,
   maximumFractionDigits: 2,
@@ -34,6 +44,12 @@ export function formatDateTimeFr(value: string | null | undefined): string {
   if (!value) return "—";
   const date = parseDate(value);
   return Number.isNaN(date.getTime()) ? "—" : dateTimeFormatter.format(date);
+}
+
+export function formatScheduleDateTimeFr(value: string | null | undefined): string {
+  if (!value) return "—";
+  const date = new Date(`${value}:00Z`);
+  return Number.isNaN(date.getTime()) ? "—" : localScheduleFormatter.format(date);
 }
 
 export function formatDa(value: number | string | null | undefined): string {

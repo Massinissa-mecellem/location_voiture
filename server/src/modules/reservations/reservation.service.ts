@@ -6,12 +6,7 @@ import type { ReservationListQuery, ReservationUpdate, ReservationWrite } from "
 import { reservationRepository } from "./reservation.repository";
 import { tresorerieService } from "../tresorerie/tresorerie.service";
 import { changedFields, recordActivity, type ActivityContext } from "../journal/activity.service";
-
-function rentalDays(startDate: string, endDate: string): number {
-  const start = Date.parse(`${startDate}T00:00:00Z`);
-  const end = Date.parse(`${endDate}T00:00:00Z`);
-  return Math.round((end - start) / 86_400_000);
-}
+import { rentalDays } from "../../utils/date-time-local";
 
 function amountFor(days: number, dailyRate: number): number {
   return Math.round(days * dailyRate * 100) / 100;
@@ -100,8 +95,8 @@ export const reservationService = {
       if (input.status !== "annulee") {
         const conflict = await reservationRepository.hasOverlap(
           input.vehicleId,
-          input.startDate,
-          input.endDate,
+          input.startDateTime,
+          input.endDateTime,
           null,
           connection,
         );
@@ -112,9 +107,19 @@ export const reservationService = {
             "Ce véhicule est déjà réservé sur tout ou partie de cette période.",
           );
         }
+        const contractConflict = await reservationRepository.hasContractOverlap(
+          input.vehicleId,
+          input.startDateTime,
+          input.endDateTime,
+          null,
+          connection,
+        );
+        if (contractConflict) {
+          throw new AppError(409, "CONTRACT_OVERLAP", "Ce véhicule est déjà couvert par un contrat actif sur cette période.");
+        }
       }
 
-      const days = rentalDays(input.startDate, input.endDate);
+      const days = rentalDays(input.startDateTime, input.endDateTime);
       const dailyRate = Number(vehicle.dailyRate);
       if (!Number.isFinite(dailyRate) || dailyRate < 0) {
         throw new AppError(409, "INVALID_VEHICLE_RATE", "Le tarif journalier du véhicule est invalide.");
@@ -174,8 +179,8 @@ export const reservationService = {
       const input = {
         clientId: changes.clientId ?? existing.clientId,
         vehicleId: changes.vehicleId ?? existing.vehicleId,
-        startDate: changes.startDate ?? existing.startDate,
-        endDate: changes.endDate ?? existing.endDate,
+        startDateTime: changes.startDateTime ?? existing.startDateTime,
+        endDateTime: changes.endDateTime ?? existing.endDateTime,
         status: changes.status ?? existing.status,
         deposit: changes.deposit ?? Number(existing.deposit),
         caution: changes.caution ?? Number(existing.caution),
@@ -185,7 +190,16 @@ export const reservationService = {
         notes: changes.notes === undefined ? existing.notes : changes.notes,
       };
 
-      if (input.endDate <= input.startDate) {
+      if (existing.contractId && (
+        input.clientId !== existing.clientId
+        || input.vehicleId !== existing.vehicleId
+        || input.startDateTime !== existing.startDateTime
+        || input.endDateTime !== existing.endDateTime
+      )) {
+        throw new AppError(409, "RESERVATION_LINKED_TO_CONTRACT", "Cette réservation est liée à un contrat. Modifiez d’abord le contrat ou annulez-le.");
+      }
+
+      if (input.endDateTime <= input.startDateTime) {
         throw new AppError(
           400,
           "INVALID_RESERVATION_DATES",
@@ -212,8 +226,8 @@ export const reservationService = {
       if (input.status !== "annulee") {
         const conflict = await reservationRepository.hasOverlap(
           input.vehicleId,
-          input.startDate,
-          input.endDate,
+          input.startDateTime,
+          input.endDateTime,
           id,
           connection,
         );
@@ -224,9 +238,19 @@ export const reservationService = {
             "Ce véhicule est déjà réservé sur tout ou partie de cette période.",
           );
         }
+        const contractConflict = await reservationRepository.hasContractOverlap(
+          input.vehicleId,
+          input.startDateTime,
+          input.endDateTime,
+          existing.contractId,
+          connection,
+        );
+        if (contractConflict) {
+          throw new AppError(409, "CONTRACT_OVERLAP", "Ce véhicule est déjà couvert par un contrat actif sur cette période.");
+        }
       }
 
-      const days = rentalDays(input.startDate, input.endDate);
+      const days = rentalDays(input.startDateTime, input.endDateTime);
       const dailyRate = input.vehicleId === existing.vehicleId && existing.dailyRate !== null
         ? Number(existing.dailyRate)
         : Number(vehicle.dailyRate);
@@ -267,22 +291,22 @@ export const reservationService = {
         entityLabel: `Réservation ${updated?.number ?? id} - ${updated?.vehicleBrand ?? ""} ${updated?.vehicleModel ?? ""}`.trim(),
         details: changedFields(
           {
-            startDate: existing.startDate,
-            endDate: existing.endDate,
+            startDateTime: existing.startDateTime,
+            endDateTime: existing.endDateTime,
             status: existing.status,
             dailyRate: existing.dailyRate,
             caution: existing.caution,
             deposit: existing.deposit,
           },
           {
-            startDate: input.startDate,
-            endDate: input.endDate,
+            startDateTime: input.startDateTime,
+            endDateTime: input.endDateTime,
             status: input.status,
             dailyRate,
             caution: input.caution,
             deposit: input.deposit,
           },
-          ["startDate", "endDate", "status", "dailyRate", "caution", "deposit"],
+          ["startDateTime", "endDateTime", "status", "dailyRate", "caution", "deposit"],
         ),
       });
       await connection.query("COMMIT");

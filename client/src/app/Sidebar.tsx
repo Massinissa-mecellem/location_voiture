@@ -1,4 +1,4 @@
-import { Building2, CalendarRange, CarFront, ClipboardList, FileText, List, LoaderCircle, LogOut, Users, Wallet } from "lucide-react";
+import { Building2, CalendarRange, CarFront, ClipboardList, FileText, List, LoaderCircle, LogOut, Users, Wallet, UserCog } from "lucide-react";
 import { useEffect, useRef, useState, type FocusEvent, type RefObject } from "react";
 import { NavLink } from "react-router-dom";
 import type { AuthUser } from "../shared/api";
@@ -9,8 +9,9 @@ export const sidebarNavigation = [
   { to: "/reservations", label: "Planning des réservations", icon: CalendarRange },
   { to: "/reservations/liste", label: "Liste des réservations", icon: List },
   { to: "/contrats", label: "Contrats", icon: FileText },
-  { to: "/tresorerie", label: "Trésorerie et dépenses", icon: Wallet },
-  { to: "/journal", label: "Journal d’activité", icon: ClipboardList },
+  { to: "/administration/utilisateurs", label: "Utilisateurs", icon: UserCog, adminOnly: true },
+  { to: "/tresorerie", label: "Trésorerie et dépenses", icon: Wallet, adminOnly: true },
+  { to: "/journal", label: "Journal d’activité", icon: ClipboardList, adminOnly: true },
 ];
 
 const roleLabels: Record<AuthUser["role"], string> = {
@@ -126,7 +127,7 @@ export function Sidebar({
         <span className="sidebar-heading-rule" aria-hidden="true" />
       </div>
       <nav aria-label="Sections de gestion">
-        {sidebarNavigation.map(({ to, label, icon: Icon }, index) => (
+        {sidebarNavigation.filter((item) => !item.adminOnly || user.role === "administrateur").map(({ to, label, icon: Icon }, index) => (
           <NavLink
             key={to}
             to={to}

@@ -2,12 +2,15 @@ import type { PoolClient } from "pg";
 import { pool } from "../../config/database";
 import type { ReservationListQuery, ReservationWrite } from "./reservation.schemas";
 import { appendInclusiveDateRange } from "../../utils/date-range";
+import { datePart } from "../../utils/date-time-local";
 
 export interface ReservationRecord {
   id: number;
   number: string;
   startDate: string;
   endDate: string;
+  startDateTime: string;
+  endDateTime: string;
   days: number;
   dailyRate: string | null;
   totalAmount: string;
@@ -45,6 +48,8 @@ export const reservationFields = `
   r.numero AS number,
   r.date_debut::text AS "startDate",
   r.date_fin::text AS "endDate",
+  to_char(r.date_heure_depart AT TIME ZONE 'Africa/Algiers', 'YYYY-MM-DD"T"HH24:MI') AS "startDateTime",
+  to_char(r.date_heure_retour AT TIME ZONE 'Africa/Algiers', 'YYYY-MM-DD"T"HH24:MI') AS "endDateTime",
   r.nombre_jours AS days,
   r.tarif_par_jour::text AS "dailyRate",
   r.montant_total::text AS "totalAmount",
@@ -162,10 +167,11 @@ export const reservationRepository = {
   async findForUpdate(id: number, executor: PoolClient) {
     const result = await executor.query<{
       id: number;
+      contractId: number | null;
       clientId: number;
       vehicleId: number;
-      startDate: string;
-      endDate: string;
+      startDateTime: string;
+      endDateTime: string;
       dailyRate: string | null;
       status: string;
       deposit: string;
@@ -175,11 +181,13 @@ export const reservationRepository = {
       notes: string | null;
     }>(
       `SELECT reserv_id AS id, client_id AS "clientId", vehicule_id AS "vehicleId",
-              date_debut::text AS "startDate", date_fin::text AS "endDate",
+              to_char(date_heure_depart AT TIME ZONE 'Africa/Algiers', 'YYYY-MM-DD"T"HH24:MI') AS "startDateTime",
+              to_char(date_heure_retour AT TIME ZONE 'Africa/Algiers', 'YYYY-MM-DD"T"HH24:MI') AS "endDateTime",
               tarif_par_jour::text AS "dailyRate", statut AS status,
               acompte::text AS deposit, caution::text AS caution,
               kilometrage_depart AS "departureMileage",
-              carburant_depart AS "departureFuel", notes
+              carburant_depart AS "departureFuel", notes,
+              (SELECT id_contrat FROM public.contrats WHERE reserv_id = $1) AS "contractId"
        FROM public.reservations
        WHERE reserv_id = $1
        FOR UPDATE`,
@@ -225,8 +233,8 @@ export const reservationRepository = {
 
   async hasOverlap(
     vehicleId: number,
-    startDate: string,
-    endDate: string,
+    startDateTime: string,
+    endDateTime: string,
     excludeId: number | null,
     executor: PoolClient,
   ) {
@@ -235,11 +243,31 @@ export const reservationRepository = {
        FROM public.reservations
        WHERE vehicule_id = $1
          AND statut IN ('en_attente', 'confirmee', 'en_cours')
-         AND date_debut < $3::date
-         AND date_fin > $2::date
+         AND date_heure_depart < ($3::timestamp AT TIME ZONE 'Africa/Algiers')
+         AND date_heure_retour > ($2::timestamp AT TIME ZONE 'Africa/Algiers')
          AND ($4::integer IS NULL OR reserv_id <> $4)
        LIMIT 1`,
-      [vehicleId, startDate, endDate, excludeId],
+      [vehicleId, startDateTime, endDateTime, excludeId],
+    );
+    return result.rows[0] ?? null;
+  },
+
+  async hasContractOverlap(
+    vehicleId: number,
+    startDateTime: string,
+    endDateTime: string,
+    excludeContractId: number | null,
+    executor: PoolClient,
+  ) {
+    const result = await executor.query<{ id: number }>(
+      `SELECT id_contrat AS id
+       FROM public.contrats
+       WHERE vehicule_id = $1 AND statut = 'actif'
+         AND date_heure_depart < ($3::timestamp AT TIME ZONE 'Africa/Algiers')
+         AND date_heure_retour > ($2::timestamp AT TIME ZONE 'Africa/Algiers')
+         AND ($4::integer IS NULL OR id_contrat <> $4)
+       LIMIT 1`,
+      [vehicleId, startDateTime, endDateTime, excludeContractId],
     );
     return result.rows[0] ?? null;
   },
@@ -259,16 +287,18 @@ export const reservationRepository = {
        )
        INSERT INTO public.reservations (
          reserv_id, numero, date_debut, date_fin, nombre_jours, tarif_par_jour,
+         date_heure_depart, date_heure_retour,
          montant_total, client_id, vehicule_id, statut, acompte, caution,
          kilometrage_depart, carburant_depart, notes
        )
-       SELECT id, 'RES-' || lpad(id::text, 6, '0'), $1::date, $2::date, $3, $4, $5,
-              $6, $7, $8, $9, $10, $11, $12, $13
+       SELECT id, 'RES-' || lpad(id::text, 6, '0'), $1::date, $2::date, $3, $4,
+              ($1::timestamp AT TIME ZONE 'Africa/Algiers'), ($2::timestamp AT TIME ZONE 'Africa/Algiers'),
+              $5, $6, $7, $8, $9, $10, $11, $12, $13
        FROM next_id
        RETURNING reserv_id AS id, numero AS number`,
       [
-        input.startDate,
-        input.endDate,
+        datePart(input.startDateTime),
+        datePart(input.endDateTime),
         values.days,
         values.dailyRate,
         values.totalAmount,
@@ -290,8 +320,8 @@ export const reservationRepository = {
     input: {
       clientId: number;
       vehicleId: number;
-      startDate: string;
-      endDate: string;
+      startDateTime: string;
+      endDateTime: string;
       days: number;
       dailyRate: number;
       totalAmount: number;
@@ -307,15 +337,19 @@ export const reservationRepository = {
     await executor.query(
       `UPDATE public.reservations
        SET client_id = $1, vehicule_id = $2, date_debut = $3::date, date_fin = $4::date,
-           nombre_jours = $5, tarif_par_jour = $6, montant_total = $7, statut = $8,
-           acompte = $9, caution = $10, kilometrage_depart = $11,
-           carburant_depart = $12, notes = $13
-       WHERE reserv_id = $14`,
+           date_heure_depart = ($5::timestamp AT TIME ZONE 'Africa/Algiers'),
+           date_heure_retour = ($6::timestamp AT TIME ZONE 'Africa/Algiers'),
+           nombre_jours = $7, tarif_par_jour = $8, montant_total = $9, statut = $10,
+           acompte = $11, caution = $12, kilometrage_depart = $13,
+           carburant_depart = $14, notes = $15
+       WHERE reserv_id = $16`,
       [
         input.clientId,
         input.vehicleId,
-        input.startDate,
-        input.endDate,
+        datePart(input.startDateTime),
+        datePart(input.endDateTime),
+        input.startDateTime,
+        input.endDateTime,
         input.days,
         input.dailyRate,
         input.totalAmount,

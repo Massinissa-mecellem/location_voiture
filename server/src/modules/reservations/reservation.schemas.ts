@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { dateOnlySchema } from "../../utils/date-only";
+import { dateTimeLocalSchema } from "../../utils/date-time-local";
 import { paginationSchema } from "../../utils/pagination";
 
 export const reservationStatuses = ["en_attente", "confirmee", "en_cours", "terminee", "annulee"] as const;
@@ -7,8 +8,8 @@ export const reservationStatuses = ["en_attente", "confirmee", "en_cours", "term
 const reservationFieldsSchema = z.object({
   clientId: z.coerce.number().int().positive(),
   vehicleId: z.coerce.number().int().positive(),
-  startDate: dateOnlySchema,
-  endDate: dateOnlySchema,
+  startDateTime: dateTimeLocalSchema,
+  endDateTime: dateTimeLocalSchema,
   dailyRate: z.coerce.number().min(0).max(99999999.99).optional(),
   deposit: z.coerce.number().min(0).max(99999999.99).default(0),
   caution: z.coerce.number().min(0).max(99999999.99).default(0),
@@ -22,17 +23,17 @@ const reservationFieldsSchema = z.object({
   status: z.enum(reservationStatuses).default("en_attente"),
 });
 
-export const reservationWriteSchema = reservationFieldsSchema.refine((value) => value.endDate > value.startDate, {
-  path: ["endDate"],
+export const reservationWriteSchema = reservationFieldsSchema.refine((value) => value.endDateTime > value.startDateTime, {
+  path: ["endDateTime"],
   message: "La date de fin doit être postérieure à la date de début.",
 });
 
 export const reservationUpdateSchema = reservationFieldsSchema.partial()
   .refine((value) => Object.keys(value).length > 0, "Au moins un champ doit être renseigné.")
   .refine(
-    (value) => !value.startDate || !value.endDate || value.endDate > value.startDate,
+    (value) => !value.startDateTime || !value.endDateTime || value.endDateTime > value.startDateTime,
     {
-      path: ["endDate"],
+      path: ["endDateTime"],
       message: "La date de fin doit être postérieure à la date de début.",
     },
   );

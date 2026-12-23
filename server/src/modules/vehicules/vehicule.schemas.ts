@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { dateOnlySchema } from "../../utils/date-only";
+import { dateTimeLocalSchema } from "../../utils/date-time-local";
 import { paginationSchema } from "../../utils/pagination";
 
 export const vehicleStatuses = ["disponible", "loue", "maintenance", "hors_service"] as const;
@@ -43,8 +44,8 @@ export const vehicleListQuerySchema = paginationSchema.extend({
 });
 
 export const vehicleAvailabilityQuerySchema = z.object({
-  debut: dateOnlySchema,
-  fin: dateOnlySchema,
+  debut: dateTimeLocalSchema,
+  fin: dateTimeLocalSchema,
   excludeId: z.coerce.number().int().positive().optional(),
 }).refine((value) => value.fin > value.debut, {
   path: ["fin"],

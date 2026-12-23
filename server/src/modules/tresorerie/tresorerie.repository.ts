@@ -113,6 +113,14 @@ function addFilter(
 }
 
 export const tresorerieRepository = {
+  async activePaymentAccounts() {
+    const result = await pool.query<{ id: number; name: string; active: boolean }>(
+      `SELECT compte_id AS id, intitule AS name, actif AS active
+       FROM public.comptes_tresorerie WHERE actif = TRUE ORDER BY intitule`,
+    );
+    return result.rows;
+  },
+
   async accounts() {
     const result = await pool.query<CashAccountRecord>(
       `${accountSelect} ORDER BY a.actif DESC, a.intitule`,

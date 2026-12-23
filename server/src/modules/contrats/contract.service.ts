@@ -16,12 +16,7 @@ import {
 } from "./contract.repository";
 import { tresorerieService } from "../tresorerie/tresorerie.service";
 import { changedFields, recordActivity, type ActivityContext } from "../journal/activity.service";
-
-function rentalDays(startDate: string, endDate: string): number {
-  return Math.round(
-    (Date.parse(`${endDate}T00:00:00Z`) - Date.parse(`${startDate}T00:00:00Z`)) / 86_400_000,
-  );
-}
+import { rentalDays } from "../../utils/date-time-local";
 
 function roundMoney(value: number): number {
   return Math.round((value + Number.EPSILON) * 100) / 100;
@@ -114,7 +109,7 @@ async function validateVehicle(vehicleId: number, executor: PoolClient) {
 
 async function validateReservationLink(
   reservationId: number | null | undefined,
-  values: Pick<ContractWrite, "clientId" | "vehicleId" | "startDate" | "endDate">,
+  values: Pick<ContractWrite, "clientId" | "vehicleId" | "startDateTime" | "endDateTime">,
   executor: PoolClient,
   excludeContractId: number | null = null,
 ) {
@@ -132,8 +127,8 @@ async function validateReservationLink(
   if (
     reservation.clientId !== values.clientId
     || reservation.vehicleId !== values.vehicleId
-    || reservation.startDate !== values.startDate
-    || reservation.endDate !== values.endDate
+    || reservation.startDateTime !== values.startDateTime
+    || reservation.endDateTime !== values.endDateTime
   ) {
     throw new AppError(
       400,
@@ -149,16 +144,16 @@ async function validateReservationLink(
 
 async function assertNoOverlap(
   vehicleId: number,
-  startDate: string,
-  endDate: string,
+  startDateTime: string,
+  endDateTime: string,
   reservationId: number | null | undefined,
   contractId: number | null,
   executor: PoolClient,
 ) {
   const reservationConflict = await contractRepository.hasReservationOverlap(
     vehicleId,
-    startDate,
-    endDate,
+    startDateTime,
+    endDateTime,
     reservationId ?? null,
     executor,
   );
@@ -167,8 +162,8 @@ async function assertNoOverlap(
   }
   const contractConflict = await contractRepository.hasContractOverlap(
     vehicleId,
-    startDate,
-    endDate,
+    startDateTime,
+    endDateTime,
     contractId,
     executor,
   );
@@ -182,7 +177,7 @@ function valuesWithCalculation(
   tariffSnapshot: TariffSnapshot,
 ): ContractWriteValues {
   const calculation = calculateContractAmount(
-    rentalDays(input.startDate, input.endDate),
+    rentalDays(input.startDateTime, input.endDateTime),
     input.returnMileage,
     input.departureMileage,
     input.allowedMileage,
@@ -236,7 +231,6 @@ export const contractService = {
     try {
       await connection.query("BEGIN");
       await validateClient(input.clientId, connection);
-      const { tariff } = await validateVehicleAndTariff(input.vehicleId, input.tariffId, connection);
       const linkedReservation = await validateReservationLink(input.reservationId, input, connection);
       if (linkedReservation) {
         input = {
@@ -245,10 +239,11 @@ export const contractService = {
           caution: Number(linkedReservation.caution),
         };
       }
+      const { tariff } = await validateVehicleAndTariff(input.vehicleId, input.tariffId, connection);
       await assertNoOverlap(
         input.vehicleId,
-        input.startDate,
-        input.endDate,
+        input.startDateTime,
+        input.endDateTime,
         input.reservationId,
         null,
         connection,
@@ -311,8 +306,8 @@ export const contractService = {
           ? existing.tariffSnapshot.paymentMethod
           : changes.paymentMethod,
         reservationId: changes.reservationId === undefined ? existing.reservationId : changes.reservationId,
-        startDate: changes.startDate ?? existing.startDate,
-        endDate: changes.endDate ?? existing.endDate,
+        startDateTime: changes.startDateTime ?? existing.startDateTime,
+        endDateTime: changes.endDateTime ?? existing.endDateTime,
         departureMileage: changes.departureMileage ?? Number(existing.departureMileage),
         allowedMileage: changes.allowedMileage ?? Number(existing.allowedMileage),
         returnMileage: changes.returnMileage === undefined
@@ -323,7 +318,7 @@ export const contractService = {
           : changes.nextServiceMileage,
         status: changes.status ?? existing.status as ContractWrite["status"],
       };
-      if (input.endDate <= input.startDate) {
+      if (input.endDateTime <= input.startDateTime) {
         throw new AppError(400, "INVALID_CONTRACT_DATES", "La date de retour doit être postérieure à la date de départ.");
       }
       if (input.returnMileage != null && input.returnMileage < input.departureMileage) {
@@ -366,7 +361,7 @@ export const contractService = {
       }
       const tariffSnapshot = toTariffSnapshot(baseTariff, input);
       if (input.status !== "annule") {
-        await assertNoOverlap(input.vehicleId, input.startDate, input.endDate, input.reservationId, id, connection);
+        await assertNoOverlap(input.vehicleId, input.startDateTime, input.endDateTime, input.reservationId, id, connection);
       }
 
       const values = valuesWithCalculation(input, tariffSnapshot);
@@ -379,8 +374,8 @@ export const contractService = {
         entityLabel: `${updated?.contractNumber ?? `CON-${id}`} - ${updated?.vehicleBrand ?? ""} ${updated?.vehicleModel ?? ""}`.trim(),
         details: changedFields(
           {
-            startDate: existing.startDate,
-            endDate: existing.endDate,
+            startDateTime: existing.startDateTime,
+            endDateTime: existing.endDateTime,
             status: existing.status,
             totalAmount: existing.totalAmount,
             caution: existing.tariffSnapshot.caution,
@@ -388,15 +383,15 @@ export const contractService = {
             returnMileage: existing.returnMileage,
           },
           {
-            startDate: input.startDate,
-            endDate: input.endDate,
+            startDateTime: input.startDateTime,
+            endDateTime: input.endDateTime,
             status: input.status,
             totalAmount: values.totalAmount,
             caution: tariffSnapshot.caution,
             departureMileage: input.departureMileage,
             returnMileage: input.returnMileage,
           },
-          ["startDate", "endDate", "status", "totalAmount", "caution", "departureMileage", "returnMileage"],
+          ["startDateTime", "endDateTime", "status", "totalAmount", "caution", "departureMileage", "returnMileage"],
         ),
       });
       await connection.query("COMMIT");

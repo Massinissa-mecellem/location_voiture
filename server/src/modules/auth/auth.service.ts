@@ -4,7 +4,7 @@ import { pool } from "../../config/database";
 import { env } from "../../config/env";
 import { AppError } from "../../errors/app-error";
 import { recordActivity, type ActivityContext, type ActivityActor } from "../journal/activity.service";
-import type { UserCreateInput } from "./auth.schemas";
+import type { ChangePasswordInput, UserCreateInput, UserUpdateInput } from "./auth.schemas";
 
 const SESSION_COOKIE = "fm_care_session";
 const SESSION_DURATION_SECONDS = 8 * 60 * 60;
@@ -239,6 +239,88 @@ export const authService = {
     } finally {
       connection.release();
     }
+  },
+
+  async listUsers() {
+    const result = await pool.query<UserRow>(
+      "SELECT user_id, nom, email, role, actif FROM public.utilisateurs ORDER BY nom, user_id",
+    );
+    return result.rows.map((user) => ({ id: user.user_id, name: user.nom, email: user.email, role: user.role, active: user.actif }));
+  },
+
+  async updateUser(id: number, input: UserUpdateInput, context: ActivityContext) {
+    if (id === context.actor.id && (input.active === false || input.role === "gestionnaire")) {
+      throw new AppError(409, "CANNOT_DISABLE_SELF", "Vous ne pouvez pas désactiver ou rétrograder votre propre compte.");
+    }
+    const connection = await pool.connect();
+    try {
+      await connection.query("BEGIN");
+      await connection.query("SELECT pg_advisory_xact_lock(91720341)");
+      const target = await connection.query<{ role: string; actif: boolean }>(
+        "SELECT role, actif FROM public.utilisateurs WHERE user_id = $1 FOR UPDATE", [id],
+      );
+      if (!target.rowCount) throw new AppError(404, "USER_NOT_FOUND", "Utilisateur introuvable.");
+      const current = target.rows[0]!;
+      if (current.role === "administrateur" && current.actif
+          && (input.active === false || input.role === "gestionnaire")) {
+          const count = await connection.query<{ count: string }>(
+            "SELECT count(*)::text AS count FROM public.utilisateurs WHERE role = 'administrateur' AND actif = TRUE",
+          );
+          if (Number(count.rows[0]?.count) <= 1) throw new AppError(409, "LAST_ADMIN", "Au moins un administrateur actif doit être conservé.");
+      }
+      const result = await connection.query<UserRow>(
+        `UPDATE public.utilisateurs SET
+           nom = COALESCE($2, nom), email = COALESCE(lower($3), email),
+           role = COALESCE($4, role), actif = COALESCE($5, actif), date_mod = CURRENT_TIMESTAMP
+         WHERE user_id = $1 RETURNING user_id, nom, email, role, actif`,
+        [id, input.name ?? null, input.email ?? null, input.role ?? null, input.active ?? null],
+      );
+      const user = result.rows[0];
+      if (!user) throw new AppError(404, "USER_NOT_FOUND", "Utilisateur introuvable.");
+      if ((input.active !== undefined && input.active !== current.actif)
+          || (input.role !== undefined && input.role !== current.role)) {
+        await connection.query("UPDATE public.auth_sessions SET revoked_at = CURRENT_TIMESTAMP WHERE user_id = $1 AND revoked_at IS NULL", [id]);
+      }
+      await recordActivity(connection, context, { action: "modification", module: "authentification", entityId: id, entityLabel: `Utilisateur ${user.nom}` });
+      await connection.query("COMMIT");
+      return { id: user.user_id, name: user.nom, email: user.email, role: user.role, active: user.actif };
+    } catch (error) {
+      await connection.query("ROLLBACK");
+      if (typeof error === "object" && error !== null && "code" in error && error.code === "23505") throw new AppError(409, "USER_EMAIL_EXISTS", "Cette adresse courriel est déjà utilisée.");
+      throw error;
+    } finally { connection.release(); }
+  },
+
+  async resetPassword(id: number, password: string, context: ActivityContext) {
+    const hash = await hashPassword(password);
+    const connection = await pool.connect();
+    try {
+      await connection.query("BEGIN");
+      const result = await connection.query<UserRow>("UPDATE public.utilisateurs SET mot_de_passe_hash = $2, date_mod = CURRENT_TIMESTAMP WHERE user_id = $1 RETURNING user_id, nom, email, role, actif", [id, hash]);
+      const user = result.rows[0];
+      if (!user) throw new AppError(404, "USER_NOT_FOUND", "Utilisateur introuvable.");
+      await connection.query("UPDATE public.auth_sessions SET revoked_at = CURRENT_TIMESTAMP WHERE user_id = $1 AND revoked_at IS NULL", [id]);
+      await recordActivity(connection, context, { action: "modification", module: "authentification", entityId: id, entityLabel: `Réinitialisation du mot de passe de ${user.nom}` });
+      await connection.query("COMMIT");
+    } catch (error) { await connection.query("ROLLBACK"); throw error; }
+    finally { connection.release(); }
+  },
+
+  async changePassword(id: number, input: ChangePasswordInput, context: ActivityContext) {
+    const connection = await pool.connect();
+    try {
+      await connection.query("BEGIN");
+      const result = await connection.query<UserRow & { mot_de_passe_hash: string }>("SELECT user_id, nom, email, role, actif, mot_de_passe_hash FROM public.utilisateurs WHERE user_id = $1 FOR UPDATE", [id]);
+      const user = result.rows[0];
+      if (!user || !await verifyPassword(input.currentPassword, user.mot_de_passe_hash)) throw new AppError(401, "INVALID_CURRENT_PASSWORD", "Le mot de passe actuel est incorrect.");
+      await connection.query("UPDATE public.utilisateurs SET mot_de_passe_hash = $2, date_mod = CURRENT_TIMESTAMP WHERE user_id = $1", [id, await hashPassword(input.newPassword)]);
+      await connection.query("UPDATE public.auth_sessions SET revoked_at = CURRENT_TIMESTAMP WHERE user_id = $1 AND revoked_at IS NULL", [id]);
+      const token = await createSessionToken(id, connection);
+      await recordActivity(connection, context, { action: "modification", module: "authentification", entityId: id, entityLabel: "Changement du mot de passe administrateur" });
+      await connection.query("COMMIT");
+      return token;
+    } catch (error) { await connection.query("ROLLBACK"); throw error; }
+    finally { connection.release(); }
   },
 
   async currentOrNull(token: string | undefined) {

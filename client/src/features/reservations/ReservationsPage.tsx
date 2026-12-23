@@ -29,13 +29,13 @@ import { toast } from "sonner";
 import { useDateRangeFilter } from "../../shared/useDateRangeFilter";
 import { ClientEditor } from "../clients/ClientsPage";
 import type { Client } from "../../shared/types";
-import { formatDa, formatDateFr } from "../../shared/formatters";
+import { formatDa, formatScheduleDateTimeFr } from "../../shared/formatters";
 
 const reservationSchema = z.object({
   clientId: z.coerce.number().int().positive("Sélectionnez un client."),
   vehicleId: z.coerce.number().int().positive("Sélectionnez un véhicule."),
-  startDate: z.string().min(1, "La date de début est obligatoire."),
-  endDate: z.string().min(1, "La date de fin est obligatoire."),
+  startDateTime: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/, "Renseignez la date et l’heure de départ."),
+  endDateTime: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/, "Renseignez la date et l’heure de retour."),
   dailyRate: z.coerce.number().min(0, "Le prix doit être positif."),
   deposit: z.coerce.number().min(0, "L’acompte ne peut pas être négatif."),
   caution: z.coerce.number().min(0, "La caution ne peut pas être négative."),
@@ -45,10 +45,10 @@ const reservationSchema = z.object({
   ),
   notes: z.string().max(5000),
   status: z.enum(["en_attente", "confirmee", "en_cours", "terminee", "annulee"]),
-}).refine((value) => value.endDate > value.startDate, {
-  path: ["endDate"],
-  message: "La date de fin doit être postérieure à la date de début.",
-}).refine((value) => value.caution <= daysBetween(value.startDate, value.endDate) * value.dailyRate, {
+}).refine((value) => value.endDateTime > value.startDateTime, {
+  path: ["endDateTime"],
+  message: "La date et l’heure de retour doivent être postérieures au départ.",
+}).refine((value) => value.caution <= daysBetween(value.startDateTime, value.endDateTime) * value.dailyRate, {
   path: ["caution"],
   message: "L’avance (caution) ne peut pas dépasser le montant total.",
 }).refine((value) => !(value.deposit > 0 || value.caution > 0) || value.accountId !== null, {
@@ -81,7 +81,7 @@ function algeriaToday(): string {
 
 function daysBetween(start: string, end: string): number {
   if (!start || !end || end <= start) return 0;
-  return Math.round((Date.parse(`${end}T00:00:00Z`) - Date.parse(`${start}T00:00:00Z`)) / 86_400_000);
+  return Math.ceil((Date.parse(`${end}:00Z`) - Date.parse(`${start}:00Z`)) / 86_400_000);
 }
 
 function ReservationEditor({
@@ -105,12 +105,12 @@ function ReservationEditor({
   const [activeClientIndex, setActiveClientIndex] = useState(0);
   const [clientEditorOpen, setClientEditorOpen] = useState(false);
   const clientSearchRef = useRef<HTMLInputElement>(null);
-  const today = new Date().toISOString().slice(0, 10);
+  const today = algeriaToday();
   const defaults: ReservationForm = {
     clientId: reservation?.clientId ?? 0,
     vehicleId: reservation?.vehicleId ?? initialVehicleId ?? 0,
-    startDate: reservation?.startDate ?? initialStart ?? today,
-    endDate: reservation?.endDate ?? initialEndDate ?? addOneDay(initialStart ?? today),
+    startDateTime: reservation?.startDateTime ?? `${initialStart ?? today}T09:00`,
+    endDateTime: reservation?.endDateTime ?? `${initialEndDate ?? addOneDay(initialStart ?? today)}T09:00`,
     dailyRate: Number(reservation?.dailyRate ?? initialDailyRate ?? 0),
     deposit: Number(reservation?.deposit ?? 0),
     caution: Number(reservation?.caution ?? 0),
@@ -122,15 +122,15 @@ function ReservationEditor({
     resolver: zodResolver(reservationSchema),
     defaultValues: defaults,
   });
-  const startDate = useWatch({ control: form.control, name: "startDate" });
-  const endDate = useWatch({ control: form.control, name: "endDate" });
+  const startDateTime = useWatch({ control: form.control, name: "startDateTime" });
+  const endDateTime = useWatch({ control: form.control, name: "endDateTime" });
   const dailyRate = useWatch({ control: form.control, name: "dailyRate" });
   const deposit = useWatch({ control: form.control, name: "deposit" });
   const caution = useWatch({ control: form.control, name: "caution" });
   const accountId = useWatch({ control: form.control, name: "accountId" });
   const clientId = useWatch({ control: form.control, name: "clientId" });
-  const days = daysBetween(startDate, endDate);
-  const accounts = useQuery({ queryKey: queryKeys.tresorerie, queryFn: tresorerieApi.accounts });
+  const days = daysBetween(startDateTime, endDateTime);
+  const accounts = useQuery({ queryKey: [...queryKeys.tresorerie, "payment-options"], queryFn: tresorerieApi.activePaymentAccounts });
   const totalAmount = days * (Number(dailyRate) || 0);
   const remainingAmount = totalAmount - (Number(caution) || 0) - (Number(deposit) || 0);
   useEffect(() => {
@@ -170,9 +170,9 @@ function ReservationEditor({
     window.requestAnimationFrame(() => clientSearchRef.current?.focus());
   }
   const vehicles = useQuery({
-    queryKey: [...queryKeys.vehicles, "available", startDate, endDate, reservation?.id],
-    queryFn: () => vehiclesApi.available(startDate, endDate, reservation?.id),
-    enabled: Boolean(startDate && endDate && endDate > startDate),
+    queryKey: [...queryKeys.vehicles, "available", startDateTime, endDateTime, reservation?.id],
+    queryFn: () => vehiclesApi.available(startDateTime, endDateTime, reservation?.id),
+    enabled: Boolean(startDateTime && endDateTime && endDateTime > startDateTime),
   });
   const save = useMutation({
     mutationFn: (values: ReservationForm) => {
@@ -207,7 +207,7 @@ function ReservationEditor({
           <label htmlFor="reservation-client-search">Client</label>
           <input type="hidden" {...form.register("clientId")} />
           <div className="client-picker">
-            <input
+              <input
               ref={clientSearchRef}
               id="reservation-client-search"
               type="search"
@@ -222,6 +222,7 @@ function ReservationEditor({
                 : undefined}
               aria-label="Rechercher ou choisir un client"
               autoFocus
+                disabled={Boolean(reservation?.contractId)}
               value={clientSearch || selectedClientLabel}
               placeholder="Rechercher un client"
               onFocus={() => setClientPickerOpen(true)}
@@ -295,7 +296,7 @@ function ReservationEditor({
           {form.formState.errors.clientId?.message && <span className="field-error" role="alert">{form.formState.errors.clientId.message}</span>}
         </div>
         <FormField label="Véhicule disponible sur la période" error={form.formState.errors.vehicleId?.message}>
-          <select {...form.register("vehicleId", {
+          <select disabled={Boolean(reservation?.contractId)} {...form.register("vehicleId", {
             onChange: (event) => {
               const selected = vehicles.data?.find((vehicle) => vehicle.id === Number(event.target.value));
               if (selected) form.setValue("dailyRate", Number(selected.dailyRate), { shouldValidate: true });
@@ -313,11 +314,11 @@ function ReservationEditor({
           {vehicles.isError && <span className="field-error">{getErrorMessage(vehicles.error)}</span>}
           {vehicles.data?.length === 0 && <span className="field-hint">Aucun véhicule disponible sur cette période.</span>}
         </FormField>
-        <FormField label="Date de début" error={form.formState.errors.startDate?.message}>
-          <input type="date" {...form.register("startDate")} />
+        <FormField label="Départ (date et heure)" error={form.formState.errors.startDateTime?.message}>
+          <input type="datetime-local" step="300" disabled={Boolean(reservation?.contractId)} {...form.register("startDateTime")} />
         </FormField>
-        <FormField label="Date de fin" error={form.formState.errors.endDate?.message}>
-          <input type="date" min={startDate || undefined} {...form.register("endDate")} />
+        <FormField label="Retour prévu (date et heure)" error={form.formState.errors.endDateTime?.message}>
+          <input type="datetime-local" step="300" min={startDateTime || undefined} disabled={Boolean(reservation?.contractId)} {...form.register("endDateTime")} />
         </FormField>
         <FormField label="Prix journalier appliqué (DA)" error={form.formState.errors.dailyRate?.message}>
           <input type="number" step="0.01" min="0" readOnly {...form.register("dailyRate")} />
@@ -539,7 +540,7 @@ export function ReservationsListPage() {
                   <td><strong>{reservation.number}</strong></td>
                   <td>{reservation.clientName}</td>
                   <td>{reservation.vehicleBrand} {reservation.vehicleModel}<small className="table-subtext">{reservation.registration}</small></td>
-                  <td>{formatDateFr(reservation.startDate)}<small className="table-subtext">au {formatDateFr(reservation.endDate)}</small></td>
+                  <td>{formatScheduleDateTimeFr(reservation.startDateTime)}<small className="table-subtext">au {formatScheduleDateTimeFr(reservation.endDateTime)}</small></td>
                   <td><StatusBadge value={reservation.status} /></td>
                   <td>
                     {formatDa(reservation.totalAmount)}

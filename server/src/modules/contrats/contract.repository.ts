@@ -2,6 +2,7 @@ import type { PoolClient } from "pg";
 import { pool } from "../../config/database";
 import type { ContractListQuery, ContractWrite } from "./contract.schemas";
 import { appendInclusiveDateRange } from "../../utils/date-range";
+import { datePart } from "../../utils/date-time-local";
 
 export interface TariffRecord {
   id: number;
@@ -24,6 +25,8 @@ export interface ContractRecord {
   createdAt: string;
   startDate: string;
   endDate: string;
+  startDateTime: string;
+  endDateTime: string;
   days: number;
   dailyRate: string;
   totalAmount: string;
@@ -95,9 +98,11 @@ const contractFields = `
   c.id_contrat AS id,
   'CON-' || lpad(c.id_contrat::text, 6, '0') AS "contractNumber",
   to_char(c.date_creation AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS "createdAt",
-  c.date_depart::text AS "startDate",
-  c.date_retour::text AS "endDate",
-  (c.date_retour - c.date_depart) AS days,
+  (c.date_heure_depart AT TIME ZONE 'Africa/Algiers')::date::text AS "startDate",
+  (c.date_heure_retour AT TIME ZONE 'Africa/Algiers')::date::text AS "endDate",
+  to_char(c.date_heure_depart AT TIME ZONE 'Africa/Algiers', 'YYYY-MM-DD"T"HH24:MI') AS "startDateTime",
+  to_char(c.date_heure_retour AT TIME ZONE 'Africa/Algiers', 'YYYY-MM-DD"T"HH24:MI') AS "endDateTime",
+  GREATEST(1, CEIL(EXTRACT(EPOCH FROM (c.date_heure_retour - c.date_heure_depart)) / 86400))::integer AS days,
   c.tarification_snapshot ->> 'dailyRate' AS "dailyRate",
   c.montant_total::text AS "totalAmount",
   c.tarification_snapshot ->> 'caution' AS caution,
@@ -189,7 +194,7 @@ export const contractRepository = {
     const sortColumns = {
       numero: "c.id_contrat",
       date_creation: "c.date_creation",
-      date_depart: "c.date_depart",
+      date_depart: "c.date_heure_depart",
       montant_total: "c.montant_total",
     } as const;
     const result = await pool.query<ContractRecord>(
@@ -218,8 +223,8 @@ export const contractRepository = {
       vehicleId: number;
       tariffId: number;
       reservationId: number | null;
-      startDate: string;
-      endDate: string;
+      startDateTime: string;
+      endDateTime: string;
       departureMileage: string;
       allowedMileage: string;
       returnMileage: string | null;
@@ -230,7 +235,8 @@ export const contractRepository = {
     }>(
       `SELECT id_contrat AS id, client_id AS "clientId", vehicule_id AS "vehicleId",
               id_tarif AS "tariffId", reserv_id AS "reservationId",
-              date_depart::text AS "startDate", date_retour::text AS "endDate",
+              to_char(date_heure_depart AT TIME ZONE 'Africa/Algiers', 'YYYY-MM-DD"T"HH24:MI') AS "startDateTime",
+              to_char(date_heure_retour AT TIME ZONE 'Africa/Algiers', 'YYYY-MM-DD"T"HH24:MI') AS "endDateTime",
               km_depart::text AS "departureMileage", km_autorise::text AS "allowedMileage",
               km_retour::text AS "returnMileage", km_prochain::text AS "nextServiceMileage",
               statut AS status, montant_total::text AS "totalAmount",
@@ -284,8 +290,8 @@ export const contractRepository = {
   },
 
   async listAvailableVehicles(
-    startDate: string,
-    endDate: string,
+    startDateTime: string,
+    endDateTime: string,
     reservationId: number | null,
     contractId: number | null,
   ) {
@@ -300,18 +306,20 @@ export const contractRepository = {
            SELECT 1 FROM public.reservations r
            WHERE r.vehicule_id = v.vehicule_id
              AND r.statut IN ('en_attente', 'confirmee', 'en_cours')
-             AND r.date_debut < $2::date AND r.date_fin > $1::date
+             AND r.date_heure_depart < ($2::timestamp AT TIME ZONE 'Africa/Algiers')
+             AND r.date_heure_retour > ($1::timestamp AT TIME ZONE 'Africa/Algiers')
              AND ($3::integer IS NULL OR r.reserv_id <> $3)
          )
          AND NOT EXISTS (
            SELECT 1 FROM public.contrats c
            WHERE c.vehicule_id = v.vehicule_id
              AND c.statut = 'actif'
-             AND c.date_depart < $2::date AND c.date_retour > $1::date
+             AND c.date_heure_depart < ($2::timestamp AT TIME ZONE 'Africa/Algiers')
+             AND c.date_heure_retour > ($1::timestamp AT TIME ZONE 'Africa/Algiers')
              AND ($4::integer IS NULL OR c.id_contrat <> $4)
          )
        ORDER BY v.marque ASC NULLS LAST, v.model ASC NULLS LAST, v.vehicule_id`,
-      [startDate, endDate, reservationId, contractId],
+      [startDateTime, endDateTime, reservationId, contractId],
     );
     return result.rows;
   },
@@ -321,14 +329,15 @@ export const contractRepository = {
       id: number;
       clientId: number;
       vehicleId: number;
-      startDate: string;
-      endDate: string;
+      startDateTime: string;
+      endDateTime: string;
       status: string;
       dailyRate: string | null;
       caution: string;
     }>(
       `SELECT reserv_id AS id, client_id AS "clientId", vehicule_id AS "vehicleId",
-              date_debut::text AS "startDate", date_fin::text AS "endDate",
+              to_char(date_heure_depart AT TIME ZONE 'Africa/Algiers', 'YYYY-MM-DD"T"HH24:MI') AS "startDateTime",
+              to_char(date_heure_retour AT TIME ZONE 'Africa/Algiers', 'YYYY-MM-DD"T"HH24:MI') AS "endDateTime",
               statut AS status, tarif_par_jour::text AS "dailyRate", caution::text AS caution
        FROM public.reservations WHERE reserv_id = $1 FOR UPDATE`,
       [id],
@@ -338,8 +347,8 @@ export const contractRepository = {
 
   async hasReservationOverlap(
     vehicleId: number,
-    startDate: string,
-    endDate: string,
+    startDateTime: string,
+    endDateTime: string,
     excludeReservationId: number | null,
     executor: PoolClient,
   ) {
@@ -347,18 +356,19 @@ export const contractRepository = {
       `SELECT reserv_id AS id FROM public.reservations
        WHERE vehicule_id = $1
          AND statut IN ('en_attente', 'confirmee', 'en_cours')
-         AND date_debut < $3::date AND date_fin > $2::date
+         AND date_heure_depart < ($3::timestamp AT TIME ZONE 'Africa/Algiers')
+         AND date_heure_retour > ($2::timestamp AT TIME ZONE 'Africa/Algiers')
          AND ($4::integer IS NULL OR reserv_id <> $4)
        LIMIT 1`,
-      [vehicleId, startDate, endDate, excludeReservationId],
+      [vehicleId, startDateTime, endDateTime, excludeReservationId],
     );
     return result.rows[0] ?? null;
   },
 
   async hasContractOverlap(
     vehicleId: number,
-    startDate: string,
-    endDate: string,
+    startDateTime: string,
+    endDateTime: string,
     excludeContractId: number | null,
     executor: PoolClient,
   ) {
@@ -366,10 +376,11 @@ export const contractRepository = {
       `SELECT id_contrat AS id FROM public.contrats
        WHERE vehicule_id = $1
          AND statut = 'actif'
-         AND date_depart < $3::date AND date_retour > $2::date
+         AND date_heure_depart < ($3::timestamp AT TIME ZONE 'Africa/Algiers')
+         AND date_heure_retour > ($2::timestamp AT TIME ZONE 'Africa/Algiers')
          AND ($4::integer IS NULL OR id_contrat <> $4)
        LIMIT 1`,
-      [vehicleId, startDate, endDate, excludeContractId],
+      [vehicleId, startDateTime, endDateTime, excludeContractId],
     );
     return result.rows[0] ?? null;
   },
@@ -389,14 +400,15 @@ export const contractRepository = {
       `INSERT INTO public.contrats (
          date_depart, date_retour, km_depart, km_autorise, km_prochain, km_plus,
          km_retour, client_id, vehicule_id, id_tarif, reserv_id, date_creation,
-         montant_total, tarification_snapshot, statut
+         montant_total, tarification_snapshot, statut, date_heure_depart, date_heure_retour
        ) VALUES (
-         $1::date, $2::date, $3, $4, $5, $6, $7, $8, $9, $10, $11, now(), $12, $13::jsonb, $14
+         $1::date, $2::date, $3, $4, $5, $6, $7, $8, $9, $10, $11, now(), $12, $13::jsonb, $14,
+         ($15::timestamp AT TIME ZONE 'Africa/Algiers'), ($16::timestamp AT TIME ZONE 'Africa/Algiers')
        )
        RETURNING id_contrat AS id`,
       [
-        values.startDate,
-        values.endDate,
+        datePart(values.startDateTime),
+        datePart(values.endDateTime),
         values.departureMileage,
         values.allowedMileage,
         values.nextServiceMileage ?? null,
@@ -409,6 +421,8 @@ export const contractRepository = {
         values.totalAmount,
         JSON.stringify(values.tariffSnapshot),
         values.status,
+        values.startDateTime,
+        values.endDateTime,
       ],
     );
     return result.rows[0];
@@ -417,14 +431,17 @@ export const contractRepository = {
   async update(id: number, values: ContractWriteValues, executor: PoolClient) {
     await executor.query(
       `UPDATE public.contrats
-       SET date_depart = $1::date, date_retour = $2::date, km_depart = $3,
+       SET date_depart = $1::date, date_retour = $2::date,
+           date_heure_depart = ($15::timestamp AT TIME ZONE 'Africa/Algiers'),
+           date_heure_retour = ($16::timestamp AT TIME ZONE 'Africa/Algiers'),
+           km_depart = $3,
            km_autorise = $4, km_prochain = $5, km_plus = $6, km_retour = $7,
            client_id = $8, vehicule_id = $9, id_tarif = $10, reserv_id = $11,
            montant_total = $12, tarification_snapshot = $13::jsonb, statut = $14
-       WHERE id_contrat = $15`,
+       WHERE id_contrat = $17`,
       [
-        values.startDate,
-        values.endDate,
+        datePart(values.startDateTime),
+        datePart(values.endDateTime),
         values.departureMileage,
         values.allowedMileage,
         values.nextServiceMileage ?? null,
@@ -437,6 +454,8 @@ export const contractRepository = {
         values.totalAmount,
         JSON.stringify(values.tariffSnapshot),
         values.status,
+        values.startDateTime,
+        values.endDateTime,
         id,
       ],
     );

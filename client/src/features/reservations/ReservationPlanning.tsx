@@ -1,7 +1,7 @@
 import { Car, ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import type { PlanningVehicle, Reservation, ReservationStatus } from "../../shared/types";
 import { useRangeSelection, type SelectedRange } from "./useRangeSelection";
-import { formatDa } from "../../shared/formatters";
+import { formatDa, formatScheduleDateTimeFr } from "../../shared/formatters";
 
 const DAY_IN_MILLISECONDS = 86_400_000;
 const ACTIVE_STATUSES = new Set<ReservationStatus>(["en_attente", "confirmee", "en_cours"]);
@@ -70,7 +70,7 @@ function reservationTitle(reservation: Reservation, vehicle: PlanningVehicle): s
   return [
     `Client : ${reservation.clientName}`,
     `Véhicule : ${vehicle.brand ?? ""} ${vehicle.model ?? ""} (${vehicle.registration ?? "sans immatriculation"})`,
-    `Dates : du ${displayDate(reservation.startDate)} au ${displayDate(reservation.endDate)}`,
+    `Dates : du ${formatScheduleDateTimeFr(reservation.startDateTime)} au ${formatScheduleDateTimeFr(reservation.endDateTime)}`,
     `Statut : ${statusLabels[reservation.status]}`,
     `Montant : ${formatDa(reservation.totalAmount)}`,
   ].join("\n");

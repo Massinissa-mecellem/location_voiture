@@ -20,7 +20,7 @@ import {
 } from "../../shared/components";
 import { toast } from "sonner";
 import { useDateRangeFilter } from "../../shared/useDateRangeFilter";
-import { formatDa, formatDateFr } from "../../shared/formatters";
+import { formatDa, formatDateFr, formatScheduleDateTimeFr } from "../../shared/formatters";
 
 const nullableNumber = z.preprocess(
   (value) => value === "" || (typeof value === "number" && Number.isNaN(value)) ? null : value,
@@ -52,16 +52,16 @@ const contractFormSchema = z.object({
   paymentMethod: nullableText,
   accountId: nullablePositive,
   reservationId: nullableNumber,
-  startDate: z.string().min(1, "La date de départ est obligatoire."),
-  endDate: z.string().min(1, "La date de retour est obligatoire."),
+  startDateTime: z.string().min(1, "La date et l’heure de départ sont obligatoires."),
+  endDateTime: z.string().min(1, "La date et l’heure de retour sont obligatoires."),
   departureMileage: z.coerce.number().min(0, "Le kilométrage ne peut pas être négatif.").max(99999999.99),
   allowedMileage: z.coerce.number().min(0, "Le forfait ne peut pas être négatif.").max(99999999.99),
   returnMileage: nullableNumber,
   nextServiceMileage: nullableNumber,
   status: z.enum(["brouillon", "actif", "annule", "termine"]),
-}).refine((value) => value.endDate > value.startDate, {
-  path: ["endDate"],
-  message: "La date de retour doit être postérieure à la date de départ.",
+}).refine((value) => value.endDateTime > value.startDateTime, {
+  path: ["endDateTime"],
+  message: "Le retour doit être postérieur au départ.",
 }).refine(
   (value) => value.returnMileage === null || value.returnMileage >= value.departureMileage,
   {
@@ -69,7 +69,7 @@ const contractFormSchema = z.object({
     message: "Le kilométrage au retour doit être supérieur ou égal au kilométrage de départ.",
   },
 ).refine((value) => value.caution <= calculateAmount(
-  daysBetween(value.startDate, value.endDate),
+  daysBetween(value.startDateTime, value.endDateTime),
   value.departureMileage,
   value.allowedMileage,
   value.returnMileage,
@@ -106,11 +106,11 @@ function today(): string {
 
 function daysBetween(start: string, end: string): number {
   if (!start || !end || end <= start) return 0;
-  return Math.round((Date.parse(`${end}T00:00:00Z`) - Date.parse(`${start}T00:00:00Z`)) / 86_400_000);
+  return Math.ceil((Date.parse(`${end}:00Z`) - Date.parse(`${start}:00Z`)) / 86_400_000);
 }
 
 function contractDefaults(contract?: Contract): ContractFormInput {
-  const startDate = contract?.startDate ?? today();
+  const startDateTime = contract?.startDateTime ?? `${today()}T09:00`;
   return {
     clientId: contract?.clientId ?? 0,
     vehicleId: contract?.vehicleId ?? 0,
@@ -124,8 +124,8 @@ function contractDefaults(contract?: Contract): ContractFormInput {
     paymentMethod: contract?.tariffSnapshot.paymentMethod ?? "",
     accountId: null,
     reservationId: contract?.reservationId ?? null,
-    startDate,
-    endDate: contract?.endDate ?? addOneDay(startDate),
+    startDateTime,
+    endDateTime: contract?.endDateTime ?? `${addOneDay(today())}T09:00`,
     departureMileage: Number(contract?.departureMileage ?? 0),
     allowedMileage: Number(contract?.allowedMileage ?? 0),
     returnMileage: contract?.returnMileage === null || contract?.returnMileage === undefined
@@ -202,8 +202,8 @@ function ContractEditor({
     defaultValues: contractDefaults(contract),
     mode: "onChange",
   });
-  const startDate = useWatch({ control: form.control, name: "startDate" });
-  const endDate = useWatch({ control: form.control, name: "endDate" });
+  const startDateTime = useWatch({ control: form.control, name: "startDateTime" });
+  const endDateTime = useWatch({ control: form.control, name: "endDateTime" });
   const clientId = useWatch({ control: form.control, name: "clientId" });
   const vehicleId = useWatch({ control: form.control, name: "vehicleId" });
   const tariffId = useWatch({ control: form.control, name: "tariffId" });
@@ -217,14 +217,14 @@ function ContractEditor({
   const vatRate = useWatch({ control: form.control, name: "vatRate" });
   const caution = useWatch({ control: form.control, name: "caution" });
   const accountId = useWatch({ control: form.control, name: "accountId" });
-  const days = daysBetween(startDate, endDate);
-  const periodValid = Boolean(startDate && endDate && endDate > startDate);
+  const days = daysBetween(startDateTime, endDateTime);
+  const periodValid = Boolean(startDateTime && endDateTime && endDateTime > startDateTime);
 
   const clients = useQuery({
     queryKey: [...queryKeys.clients, "contract-options", clientSearch],
     queryFn: () => clientsApi.list({ q: clientSearch || undefined, page: 1, limit: 100 }),
   });
-  const accounts = useQuery({ queryKey: queryKeys.tresorerie, queryFn: tresorerieApi.accounts });
+  const accounts = useQuery({ queryKey: [...queryKeys.tresorerie, "payment-options"], queryFn: tresorerieApi.activePaymentAccounts });
   const selectedClient = useQuery({
     queryKey: [...queryKeys.clients, "contract-selected", clientId],
     queryFn: () => clientsApi.get(Number(clientId)),
@@ -249,8 +249,8 @@ function ContractEditor({
     : Number(caution) || 0;
   const otherPayments = Math.max(0, alreadyPaidAmount - advanceAmount);
   const availableVehicles = useQuery({
-    queryKey: [...queryKeys.contracts, "available-vehicles", startDate, endDate, reservationId, contract?.id],
-    queryFn: () => contractsApi.availableVehicles(startDate, endDate, Number(reservationId) || undefined, contract?.id),
+    queryKey: [...queryKeys.contracts, "available-vehicles", startDateTime, endDateTime, reservationId, contract?.id],
+    queryFn: () => contractsApi.availableVehicles(startDateTime, endDateTime, Number(reservationId) || undefined, contract?.id),
     enabled: periodValid,
   });
   const tariffs = useQuery({
@@ -349,8 +349,8 @@ function ContractEditor({
     form.setValue("caution", Number(reservation.caution), { shouldDirty: true, shouldValidate: true });
     form.setValue("clientId", reservation.clientId, { shouldDirty: true, shouldValidate: true });
     form.setValue("vehicleId", reservation.vehicleId, { shouldDirty: true, shouldValidate: true });
-    form.setValue("startDate", reservation.startDate, { shouldDirty: true, shouldValidate: true });
-    form.setValue("endDate", reservation.endDate, { shouldDirty: true, shouldValidate: true });
+    form.setValue("startDateTime", reservation.startDateTime, { shouldDirty: true, shouldValidate: true });
+    form.setValue("endDateTime", reservation.endDateTime, { shouldDirty: true, shouldValidate: true });
     if (reservation.mileage !== null) {
       form.setValue("departureMileage", reservation.mileage, { shouldDirty: true, shouldValidate: true });
     }
@@ -393,8 +393,8 @@ function ContractEditor({
             ...values,
             clientId: linkedReservation.clientId,
             vehicleId: linkedReservation.vehicleId,
-            startDate: linkedReservation.startDate,
-            endDate: linkedReservation.endDate,
+            startDateTime: linkedReservation.startDateTime,
+            endDateTime: linkedReservation.endDateTime,
             dailyRate: Number(linkedReservation.dailyRate ?? values.dailyRate),
             caution: Number(linkedReservation.caution),
           } : values);
@@ -442,7 +442,7 @@ function ContractEditor({
                 <option value="">Aucune réservation liée</option>
                 {reservationOptions.map((reservation) => (
                   <option key={reservation.id} value={reservation.id}>
-                    {reservation.number} · {reservation.clientName} · {reservation.vehicleBrand} {reservation.vehicleModel} · {formatDateFr(reservation.startDate)}
+                    {reservation.number} · {reservation.clientName} · {reservation.vehicleBrand} {reservation.vehicleModel} · {formatScheduleDateTimeFr(reservation.startDateTime)}
                   </option>
                 ))}
               </select>
@@ -491,11 +491,11 @@ function ContractEditor({
 
           <section className="contract-form-section form-span">
             <h3>Période</h3>
-            <FormField label="Date de départ" error={form.formState.errors.startDate?.message}>
-              <input type="date" disabled={Boolean(reservationId)} {...form.register("startDate", { onChange: clearReservationLink })} />
+            <FormField label="Départ (date et heure)" error={form.formState.errors.startDateTime?.message}>
+              <input type="datetime-local" step="300" disabled={Boolean(reservationId)} {...form.register("startDateTime", { onChange: clearReservationLink })} />
             </FormField>
-            <FormField label="Date de retour" error={form.formState.errors.endDate?.message}>
-              <input type="date" min={startDate || undefined} disabled={Boolean(reservationId)} {...form.register("endDate", { onChange: clearReservationLink })} />
+            <FormField label="Retour (date et heure)" error={form.formState.errors.endDateTime?.message}>
+              <input type="datetime-local" step="300" min={startDateTime || undefined} disabled={Boolean(reservationId)} {...form.register("endDateTime", { onChange: clearReservationLink })} />
             </FormField>
             <div className="contract-days-summary"><span>Durée calculée</span><strong>{days} jour{days > 1 ? "s" : ""}</strong></div>
           </section>
@@ -652,7 +652,7 @@ function ContractDetails({
         <div><span>Téléphone</span><strong>{contract.clientPhone || "—"}</strong></div>
         <div><span>Adresse</span><strong>{[contract.clientAddress, contract.clientCity].filter(Boolean).join(", ") || "—"}</strong></div>
         <div><span>Véhicule</span><strong>{contract.vehicleBrand} {contract.vehicleModel} · {contract.registration || "—"}</strong></div>
-        <div><span>Période</span><strong>{formatDateFr(contract.startDate)} au {formatDateFr(contract.endDate)} ({contract.days} jours)</strong></div>
+        <div><span>Période</span><strong>{formatScheduleDateTimeFr(contract.startDateTime)} au {formatScheduleDateTimeFr(contract.endDateTime)} ({contract.days} jours)</strong></div>
         <div><span>Créé le</span><strong>{formatDateFr(contract.createdAt)}</strong></div>
         <div><span>Kilométrage départ / autorisé</span><strong>{contract.departureMileage} km / {contract.allowedMileage} km</strong></div>
         <div><span>Kilométrage retour / supplémentaire</span><strong>
@@ -815,8 +815,8 @@ export function ContractsPage() {
                   <td><strong>{contract.contractNumber}</strong></td>
                   <td>{contract.clientName}<small className="table-subtext">{contract.clientPhone || "Téléphone non renseigné"}</small></td>
                   <td>{contract.vehicleBrand} {contract.vehicleModel}<small className="table-subtext">{contract.registration || "Immatriculation non renseignée"}</small></td>
-                  <td>{formatDateFr(contract.startDate)}</td>
-                  <td>{formatDateFr(contract.endDate)}</td>
+                  <td>{formatScheduleDateTimeFr(contract.startDateTime)}</td>
+                  <td>{formatScheduleDateTimeFr(contract.endDateTime)}</td>
                   <td>{formatDa(contract.totalAmount)}<small className="table-subtext">Avance : {formatDa(contract.caution)}</small><small className="table-subtext">Autres versements : {formatDa(Math.max(0, Number(contract.paidAmount) - Number(contract.caution)))}</small><small className="table-subtext">Reste : {formatDa(contract.balanceDue)}</small></td>
                   <td>{formatDateFr(contract.createdAt)}</td>
                   <td><span className={`status-badge contract-status-${contract.status}`}>{statusLabel(contract.status)}</span></td>

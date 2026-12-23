@@ -138,8 +138,8 @@ export function createContractPdf(
   document.on("error", (error) => response.destroy(error));
   document.pipe(response);
 
-  const startDate = formatDate(reservation.startDate);
-  const endDate = formatDate(reservation.endDate);
+  const startDate = formatDate(reservation.startDateTime);
+  const endDate = formatDate(reservation.endDateTime);
   const createdAt = extras?.createdAt ?? new Date().toISOString();
   const contractNumber = extras?.contractNumber ?? `CON-${reservation.number}`;
 
@@ -193,9 +193,9 @@ export function createContractPdf(
   const values: Record<string, string> = {
     duree_jours: String(reservation.days),
     date_depart: startDate,
-    heure_depart: dateTimePart(reservation.startDate),
+    heure_depart: dateTimePart(reservation.startDateTime),
     date_retour: endDate,
-    heure_retour: dateTimePart(reservation.endDate),
+    heure_retour: dateTimePart(reservation.endDateTime),
     tarif_jour: formatAmount(reservation.dailyRate).replace(/ DA$/, ""),
     km_autorise: extras?.allowedMileage || missingValue,
     km_depart: reservation.mileage === null ? missingValue : `${reservation.mileage} km`,
@@ -226,6 +226,47 @@ export function createContractPdf(
     articleText(document, article.body, values, contentWidth);
     document.moveDown(0.35);
   }
+
+  document.addPage();
+  document.font("Helvetica-Bold").fontSize(13).fillColor("#202020")
+    .text("ÉTAT DU VÉHICULE ET INSPECTION", page.margin, page.margin, { width: contentWidth, align: "center" });
+  document.moveDown(0.7);
+  document.font("Helvetica").fontSize(9).fillColor("#202020")
+    .text("Cocher l’état constaté au départ et décrire les défauts dans les observations.", { width: contentWidth });
+  document.moveDown(0.55);
+  const inspectionRows = ["Carrosserie et peinture", "Pneus et jantes", "Pare-brise, vitres et rétroviseurs", "Feux et clignotants", "Habitacle et sièges", "Équipements et accessoires", "Niveau de carburant", "Kilométrage de départ / retour"];
+  const colWidths = [contentWidth * 0.43, contentWidth * 0.14, contentWidth * 0.14, contentWidth * 0.29];
+  const rowHeight = 27;
+  const drawInspectionRow = (cells: string[], header = false) => {
+    const y = document.y;
+    document.save().fillColor(header ? "#eeeeee" : "#ffffff").rect(page.margin, y, contentWidth, rowHeight).fill()
+      .lineWidth(0.5).strokeColor("#a8a8a8").rect(page.margin, y, contentWidth, rowHeight).stroke();
+    let x = page.margin;
+    cells.forEach((cell, index) => {
+      if (index > 0) document.moveTo(x, y).lineTo(x, y + rowHeight).stroke();
+      document.font(header ? "Helvetica-Bold" : "Helvetica").fontSize(header ? 8 : 8.5).fillColor("#202020")
+        .text(cell, x + 5, y + 8, { width: colWidths[index]! - 10, height: rowHeight - 10, ellipsis: true });
+      x += colWidths[index]!;
+    });
+    document.restore();
+    document.y = y + rowHeight;
+  };
+  drawInspectionRow(["Élément", "Bon", "À signaler", "Observations"], true);
+  inspectionRows.forEach((label) => drawInspectionRow([label, "[ ]", "[ ]", ""]));
+  document.moveDown(0.5);
+  const addBlankLines = (label: string, count: number) => {
+    document.font("Helvetica-Bold").fontSize(9).fillColor("#202020").text(label, { width: contentWidth });
+    document.moveDown(0.22);
+    for (let i = 0; i < count; i += 1) {
+      const y = document.y + 11;
+      document.moveTo(page.margin, y).lineTo(page.width - page.margin, y).lineWidth(0.45).strokeColor("#b8b8b8").stroke();
+      document.y = y + 16;
+    }
+    document.moveDown(0.2);
+  };
+  addBlankLines("Accessoires remis", 2);
+  addBlankLines("Dommages ou anomalies constatés", 3);
+  addBlankLines("Observations complémentaires", 3);
 
   if (document.y + finalBlockHeight > page.height - page.margin) document.addPage();
   const summaryY = document.y + 3;

@@ -12,7 +12,7 @@ import { reservationRoutes } from "./modules/reservations/reservation.routes";
 import { tresorerieRoutes } from "./modules/tresorerie/tresorerie.routes";
 import { vehicleRoutes } from "./modules/vehicules/vehicule.routes";
 import { authRoutes } from "./modules/auth/auth.routes";
-import { attachAuthUser, requireAuth } from "./modules/auth/auth.middleware";
+import { attachAuthUser, requireAuth, requireRole } from "./modules/auth/auth.middleware";
 import { activityRoutes } from "./modules/journal/activity.routes";
 import { agenceRoutes } from "./modules/agence/agence.routes";
 
@@ -38,7 +38,7 @@ app.use("/api/vehicules", attachAuthUser, requireAuth, vehicleRoutes);
 app.use("/api/reservations", attachAuthUser, requireAuth, reservationRoutes);
 app.use("/api/planning", attachAuthUser, requireAuth, planningRoutes);
 app.use("/api/tresorerie", attachAuthUser, requireAuth, tresorerieRoutes);
-app.use("/api/journal", attachAuthUser, requireAuth, activityRoutes);
+app.use("/api/journal", attachAuthUser, requireAuth, requireRole("administrateur"), activityRoutes);
 
 app.use(notFoundHandler);
 app.use(errorHandler);

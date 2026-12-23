@@ -80,7 +80,9 @@ README.md                          # Installation, commandes et endpoints
 
    Après avoir créé la table `public.agence` avec ses colonnes, appliquez aussi `2026-12-agence-singleton.sql` une seule fois. Cette contrainte réserve l’identifiant `1` à l’unique fiche agence.
 
-6. Installez et démarrez l’API. Lors de la première visite, l’application propose de créer le compte administrateur initial. Les routes de gestion nécessitent ensuite une session authentifiée. Un administrateur peut créer des comptes gestionnaire ou administrateur depuis le Journal d’activité et configurer les informations de l’agence depuis « Paramètres de l’agence » dans la barre latérale.
+   Après sauvegarde, appliquez aussi `008_reservation_datetime.sql` une seule fois. Elle ajoute les dates et heures exactes aux réservations et contrats, conserve les colonnes historiques et initialise les anciens dossiers à 09 h (heure d’Alger). Les périodes sont facturées par tranches de 24 heures commencées : une minute au-delà de 24 heures ajoute un jour. Les contrôles de chevauchement autorisent deux locations qui se touchent exactement, par exemple un retour à 09 h et un départ à 09 h.
+
+6. Installez et démarrez l’API. Lors de la première visite, l’application propose de créer le compte administrateur initial. Les routes de gestion nécessitent ensuite une session authentifiée. Un administrateur peut gérer les comptes depuis « Utilisateurs » et configurer les informations de l’agence depuis « Paramètres de l’agence » dans la barre latérale.
 
    ```powershell
    npm install --prefix server

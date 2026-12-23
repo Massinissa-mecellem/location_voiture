@@ -65,6 +65,8 @@ export const contractController = {
       number: contractNumberPart,
       startDate: contract.startDate,
       endDate: contract.endDate,
+      startDateTime: contract.startDateTime,
+      endDateTime: contract.endDateTime,
       days: contract.days,
       dailyRate: contract.dailyRate,
       totalAmount: contract.totalAmount,
