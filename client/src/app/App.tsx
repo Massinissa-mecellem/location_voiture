@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { Menu } from "lucide-react";
+import { LoaderCircle, LogOut, Menu } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { Link, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -75,6 +75,19 @@ function Workspace({
         <span className="topbar-section">{sectionName}</span>
         <div className="topbar-spacer" />
         <HeaderClock />
+        <button
+          type="button"
+          className="topbar-logout"
+          aria-label="Se déconnecter"
+          title="Se déconnecter"
+          onClick={onLogout}
+          disabled={logoutPending}
+        >
+          {logoutPending
+            ? <LoaderCircle size={16} className="spin" aria-hidden="true" />
+            : <LogOut size={16} aria-hidden="true" />}
+          <span>Se déconnecter</span>
+        </button>
       </header>
       <div className="workspace-body">
         {isDrawer && mobileOpen && (

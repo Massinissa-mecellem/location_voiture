@@ -143,27 +143,31 @@ export function createContractPdf(
   const createdAt = extras?.createdAt ?? new Date().toISOString();
   const contractNumber = extras?.contractNumber ?? `CON-${reservation.number}`;
 
+  const titleY = page.margin + 1;
+  const contractNumberY = titleY + 34;
+  const identifiersY = contractNumberY + 23;
   document.fillColor("#202020").font("Helvetica-Bold").fontSize(17)
-    .text("CONTRAT DE LOCATION", page.margin, page.margin + 1, {
-      width: contentWidth,
-      align: "center",
-    });
+    .text("CONTRAT DE LOCATION", page.margin, titleY, { width: contentWidth, align: "center", lineBreak: false });
   document.font("Helvetica").fontSize(9).fillColor("#404040")
-    .text(`N° ${contractNumber}`, { width: contentWidth, align: "center" });
+    .text("N\u00B0 " + contractNumber, page.margin, contractNumberY, { width: contentWidth, align: "center", lineBreak: false });
   const identifiers = extras?.agencyIdentifiers;
-  const identifierLine = [
-    `R.C.N° ${identifiers?.registerNumber?.trim() || "—"}`,
-    `N.I.N ${identifiers?.nin?.trim() || "—"}`,
-    `N.I.S ${identifiers?.nis?.trim() || "—"}`,
-    `N°ART ${identifiers?.articleNumber?.trim() || "—"}`,
-  ].join("     ");
-  document.font("Helvetica-Bold").fontSize(8).fillColor("#404040")
-    .text(identifierLine, { width: contentWidth, align: "center" });
-  document.moveDown(0.35);
-  document.moveTo(page.margin, document.y).lineTo(page.width - page.margin, document.y)
+  const identifierColumns = [
+    { label: "R.C.N\u00B0 " + (identifiers?.registerNumber?.trim() || "\u2014"), width: contentWidth * 0.23, align: "left" as const },
+    { label: "N.I.N " + (identifiers?.nin?.trim() || "\u2014"), width: contentWidth * 0.20, align: "center" as const },
+    { label: "N.I.S " + (identifiers?.nis?.trim() || "\u2014"), width: contentWidth * 0.34, align: "center" as const },
+    { label: "N\u00B0ART " + (identifiers?.articleNumber?.trim() || "\u2014"), width: contentWidth * 0.23, align: "right" as const },
+  ];
+  let identifierX = page.margin;
+  document.font("Helvetica-Bold").fontSize(8.5).fillColor("#404040");
+  identifierColumns.forEach(({ label, width, align }) => {
+    document.text(label, identifierX, identifiersY, { width, align, lineBreak: false, ellipsis: true });
+    identifierX += width;
+  });
+  const headerBottomY = identifiersY + 18;
+  document.moveTo(page.margin, headerBottomY).lineTo(page.width - page.margin, headerBottomY)
     .lineWidth(0.8).strokeColor("#b8b8b8").stroke();
-  document.moveDown(0.45);
-
+  document.y = headerBottomY + 12;
+  document.x = page.margin;
   const frameY = document.y;
   const frameGap = 10;
   const frameWidth = (contentWidth - frameGap) / 2;
